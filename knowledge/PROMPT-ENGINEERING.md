@@ -102,3 +102,4 @@ Before you press Enter:
 - [Model selection by task](../tools/MODEL-SELECTION.md)
 - [Plain-language skill](../skills/plain-language/SKILL.md) for rewriting a dense reply
 - [Plan-only skill](../skills/plan-only/SKILL.md) for planning without code changes
+- [Plan-critique skill](../skills/plan-critique/SKILL.md) to find the gaps in a plan before you approve it

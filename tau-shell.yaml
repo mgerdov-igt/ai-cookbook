@@ -19,6 +19,7 @@ skills:
   - docs-sync-audit
   - git-commit
   - plan-only
+  - plan-critique
   - pre-push
 # presets: prompt presets shown in TauShell; same fields as TauShell presets.yaml.
 # `skill` hides a preset unless that skill is available to the session.
@@ -57,6 +58,10 @@ presets:
     text: "Use the plan-only skill to plan: <topic>"
     skill: plan-only
     submit: false
+  - name: Plan critique
+    text: Use the plan-critique skill to find the gaps in the plan before I approve it
+    skill: plan-critique
+    submit: true
   - name: Pre-push check
     text: Use the pre-push skill to check my changes before I push
     skill: pre-push
