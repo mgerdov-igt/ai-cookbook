@@ -13,4 +13,6 @@ Plan the topic I give you. Do not implement it.
 4. Research only established practices for similar problems. Prefer official docs. Give at most 5 sources, one line each. If you find none, say so. Do not guess.
 5. Find the plan document: the path in `AGENTS.md`, else `docs/plans/`, else `.todo/`. If none exists, ask once. Update the file for this topic. Do not create a second one. Add decisions and research under a dated heading.
 6. End each reply with: open questions, decisions so far, next step.
-7. Finish the plan with done criteria and a short list of steps. Do not start work until I say "go".
+7. Finish the plan with done criteria and a short list of steps.
+8. Before I approve, ask once: "Run a plan critique first? (recommended: yes)". If I say yes, read [plan-critique](../plan-critique/SKILL.md) and follow it. If that file is not there, say so and continue.
+9. Do not start work until I say "go".
