@@ -48,6 +48,9 @@ Verification should return `True`. Reload VS Code or start a new Copilot CLI ses
 
 ## What skills are best for
 
+For a failing build, test or device, use [triage](triage/SKILL.md) with the relevant
+log and what you expected to happen. It proposes a check without running it.
+
 Use a skill when:
 - You run the same task often
 - You keep explaining the same steps to an AI tool

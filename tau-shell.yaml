@@ -21,6 +21,7 @@ skills:
   - plan-only
   - plan-critique
   - pre-push
+  - triage
 # presets: prompt presets shown in TauShell; same fields as TauShell presets.yaml.
 # `skill` hides a preset unless that skill is available to the session.
 # Text stays on one line because a newline would submit the prompt early.
