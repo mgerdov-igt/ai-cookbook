@@ -55,5 +55,6 @@ Use these next:
 
 If you often ask for the same task, make a skill and script for it:
 - [Skills and scripts guide](skills/README.md)
+- [The AI SDLC suite](skills/README.md#the-ai-sdlc-suite): ready skills for each stage, from a Jira ticket to a plan, a checked push and a merged PR
 - [Copilot quota forecast example skill](skills/copilot-quota-forecast/SKILL.md)
 - [App screenshot example skill](skills/app-screenshot/SKILL.md) (Windows window or Android device)

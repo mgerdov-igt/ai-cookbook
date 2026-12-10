@@ -14,6 +14,8 @@ Keep `SKILL.md` focused on the task, not one AI tool. Avoid tool-specific slash 
 
 ## Install for Personal Use
 
+With TauShell, skip this section: TauShell serves the skills, and a personal copy would hide its updates (see [Install and copies](#install-and-copies)). For the PR and Jira skills, `bash skills/github-pr-flow/sync.sh --apply --global` installs them with every skill they require.
+
 Copy the whole skill folder to the personal skills folder used by your AI tool. The path varies by tool. For example:
 
 - Claude Code: `~/.claude/skills/<skill-name>/`
@@ -258,7 +260,8 @@ This saves setup time and keeps the skill's tested requests, results, and safety
 - [Copilot quota forecast example](./copilot-quota-forecast/SKILL.md)
 - [App screenshot capture example](./app-screenshot/SKILL.md) (Windows window or Android device)
 - [GitHub PR flow](./github-pr-flow/SKILL.md), [PR describe](./pr-describe/SKILL.md), [PR split](./pr-split/SKILL.md) and [PR to main](./pr-to-main/SKILL.md)
-- [Jira flow](./jira-flow/SKILL.md) and [Jira to PR](./jira-to-pr/SKILL.md)
+- [Jira flow](./jira-flow/SKILL.md), [Jira to PR](./jira-to-pr/SKILL.md), and the Jira batch skills [jira-review](./jira-review/SKILL.md), [jira-ac-recheck](./jira-ac-recheck/SKILL.md), [jira-size](./jira-size/SKILL.md), [jira-pi-planning](./jira-pi-planning/SKILL.md)
+- [Pre-push](./pre-push/SKILL.md) and [Docs sync audit](./docs-sync-audit/SKILL.md)
 - [Repository cleanup](./repository-cleanup/SKILL.md)
 - [Repository governance](./repository-governance/SKILL.md) and [Docs governance](./docs-governance/SKILL.md)
 - [Flutter and Dart upgrade](./flutter-upgrade/SKILL.md)

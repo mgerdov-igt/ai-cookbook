@@ -10,7 +10,7 @@ Then use:
 - [TauShell setup](./tools/tau-shell/SETUP.md): the [TauShell](https://github.com/ma99us/tau-shell) desktop app installs the tools and loads this cookbook's skills and prompts for you
 - [AI tools](./tools/README.md): setup, commands, examples, and fixes
 - [Shared guidance](./knowledge/README.md): good practices, prompts, and team workflows
-- [Skills](./skills/README.md): reusable instructions and scripts for compatible AI tools
+- [Skills](./skills/README.md): reusable instructions and scripts for compatible AI tools, organized as one [AI SDLC suite](./skills/README.md#the-ai-sdlc-suite) (plan, build, verify, ship, govern, Jira) that a repo tailors with one `.ai-sdlc.json` file
 - [Courses](./courses/README.md): self-paced learning for software engineers
 
 For interactive AI Software Engineering lessons, open [the course folder](./courses/ai-software-engineering/README.md) in your AI coding tool. The tutor uses a bundled practice project and saves local progress so you can pause and resume.

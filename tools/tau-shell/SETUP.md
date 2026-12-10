@@ -49,7 +49,7 @@ Builds are not code-signed yet. If Windows SmartScreen shows "Windows protected 
 
 TauShell reads [`tau-shell.yaml`](../../tau-shell.yaml) from this repository. A bundled copy works offline. Home checks GitHub for new commits and offers **Update skills**; it applies them only when you click.
 
-- **Skills:** each skill listed in `tau-shell.yaml` loads into new or resumed Copilot CLI and Claude Code sessions. A skill you installed yourself wins. Toggle skills on Home. See the [skills guide](../../skills/README.md).
+- **Skills:** each skill listed in `tau-shell.yaml` loads into new or resumed Copilot CLI and Claude Code sessions, in SDLC stage order. A skill you installed yourself (personal or project folder) wins, so an old copy hides the update: `bash skills/github-pr-flow/sync.sh --shadows --repo <repo>` lists such copies as `IDENTICAL` (delete) or `OVERRIDE` (kept on purpose). Toggle skills on Home. See the [skills guide](../../skills/README.md#install-and-copies).
 - **Prompts:** open **Prompts** in a running session. Entries named `Template - ...` come from [Prompt templates](../../knowledge/PROMPT-TEMPLATES.md). They are inserted, not sent, so fill in the `<placeholders>` first.
 
 To try cookbook changes before they reach GitHub, point TauShell at your clone in `%USERPROFILE%\.tau_shell\config.yaml`:
@@ -77,6 +77,7 @@ See the [TauShell YAML schema](https://github.com/ma99us/tau-shell/blob/main/doc
 | Smart App Control blocks it | It blocks unsigned apps and the prompt cannot bypass it. Use the manual guides in [tools/](../README.md) |
 | A tool install fails | Use the vendor page or the tool's own guide in [tools/](../README.md) |
 | A skill is missing | Check that `tau-shell.yaml` lists it, then click **Update skills** on Home |
+| A skill behaves like an older version | A personal or project copy hides TauShell's. Run `sync.sh --shadows` (above) and delete `IDENTICAL` copies |
 | Skills do not show in Codex CLI, OpenCode, or GSD | TauShell does not load skills for them yet. Install skills by hand with the [skills guide](../../skills/README.md) |
 
 Current status and known gaps are in the [TauShell README](https://github.com/ma99us/tau-shell#readme). For other problems, see [Failure recovery](../../knowledge/FAILURE-RECOVERY.md).

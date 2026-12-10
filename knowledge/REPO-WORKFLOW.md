@@ -51,7 +51,7 @@ Use `docs/` to explain the project, such as how it works and why the team made c
 
 **Project facts:** Keep design notes, system limits, and agreed choices in project docs. Update them when the system changes.
 
-**Reusable tools:** Keep repeatable commands, scripts, templates, skills, and checks with the project. Run required checks in CI.
+**Reusable tools:** Keep repeatable commands, scripts, templates, skills, and checks with the project. Run required checks in CI. When the team uses the cookbook's [AI SDLC suite](../skills/README.md#the-ai-sdlc-suite), put the repo's own checks, smoke test and playbooks in a `.ai-sdlc.json` file at the root instead of copying and editing the skills.
 
 **Current work:** Keep one feature's requirements, plan, tasks, prompts, and test notes together. Commit the files the team needs to review or continue work. Use ignored `.todo/` only for private scratch notes.
 
