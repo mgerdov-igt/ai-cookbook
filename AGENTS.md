@@ -50,7 +50,8 @@ Prioritize clarity and speed to first success.
 - Create and edit files with your tool's file create and edit feature. Do not write file content through the shell with `Set-Content`, `Out-File`, `>`, or here-strings. See [PowerShell scripting rules](./tools/powershell/SCRIPTING.md).
 - Write PowerShell scripts as in [PowerShell scripting rules](./tools/powershell/SCRIPTING.md). Write skills as in [Writing a portable skill](./knowledge/WRITING-SKILLS.md).
 - Commit with [git-commit](./skills/git-commit/SKILL.md) rules: one logical change per commit and a Conventional Commits message. Do not push unless asked.
-- After a change that renames, moves, or removes a page, skill, command, or setting, run the link and name check: `pwsh -NoProfile -File skills\docs-sync-audit\scripts\Test-DocsLinks.ps1 -CheckSkills`. Use [docs-sync-audit](./skills/docs-sync-audit/SKILL.md) for a full drift check.
+- After a change that renames, moves, or removes a page, skill, command, or setting, run the link and name check: `pwsh -NoProfile -File skills\docs-sync-audit\scripts\Test-DocsLinks.ps1 -CheckSkills -CheckSuite`. Use [docs-sync-audit](./skills/docs-sync-audit/SKILL.md) for a full drift check.
+- Skills are edited here only, never in an installed copy. Each skill does one action and links the skills it calls; suite rules (stage metadata, naming, `.ai-sdlc.json` adapter keys) are in the [skills guide](./skills/README.md#the-ai-sdlc-suite).
 
 ## Required cross-linking
 

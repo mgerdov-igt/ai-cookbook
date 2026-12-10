@@ -2,33 +2,40 @@ version: 1
 # Read by TauShell (https://github.com/ma99us/tau-shell). Optional for every other consumer.
 # Guide: tools/tau-shell/SETUP.md
 # skills: every skill TauShell offers from this repo. Only listed skills are exposed,
-# so add a line here when you add a folder under skills/.
+# so add a line here when you add a folder under skills/. Listed in AI SDLC stage order
+# (each SKILL.md's metadata.sdlc-stage); `Test-DocsLinks.ps1 -CheckSuite` checks it.
 skills:
-  - windows-screenshot
-  - android-screenshot
+  # plan
+  - plan-only
+  - plan-critique
+  # build
+  - plan-auto-work
+  - flutter-upgrade
+  # verify
+  - pre-push
+  - triage
+  # ship
+  - git-commit
+  - pr-describe
   - github-pr-flow
   - pr-split
-  - pr-describe
   - pr-to-main
-  - plan-auto-work
-  - repository-cleanup
+  # govern
   - repository-governance
   - docs-governance
-  - flutter-upgrade
-  - copilot-quota-forecast
+  - docs-sync-audit
+  - repository-cleanup
+  # jira
   - jira-flow
   - jira-to-pr
   - jira-review
   - jira-ac-recheck
   - jira-size
   - jira-pi-planning
+  # util
+  - app-screenshot
   - plain-language
-  - docs-sync-audit
-  - git-commit
-  - plan-only
-  - plan-critique
-  - pre-push
-  - triage
+  - copilot-quota-forecast
 # presets: prompt presets shown in TauShell; same fields as TauShell presets.yaml.
 # `skill` hides a preset unless that skill is available to the session.
 # Text stays on one line because a newline would submit the prompt early.
@@ -43,8 +50,8 @@ presets:
     skill: github-pr-flow
     submit: true
   - name: Screenshot app
-    text: Use the windows-screenshot skill to capture the app window
-    skill: windows-screenshot
+    text: Use the app-screenshot skill to capture the app window
+    skill: app-screenshot
     submit: false
   - name: Cleanup proposal
     text: Use the repository-cleanup skill to propose a safe cleanup pass

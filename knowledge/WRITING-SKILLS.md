@@ -68,7 +68,9 @@ Put the repeatable part in a script and keep the instructions short. The script 
 - [ ] Scripts print a fixed format and handle errors.
 - [ ] Paths are relative to the skill folder. No secrets.
 - [ ] The skill is in the [skill index](../skills/README.md#skill-index) and the decision table, and, for [TauShell](https://github.com/ma99us/tau-shell), in [`tau-shell.yaml`](../tau-shell.yaml).
-- [ ] The link and name check passes: `pwsh -NoProfile -File skills\docs-sync-audit\scripts\Test-DocsLinks.ps1 -CheckSkills`.
+- [ ] The link and name check passes: `pwsh -NoProfile -File skills\docs-sync-audit\scripts\Test-DocsLinks.ps1 -CheckSkills -CheckSuite`.
+- [ ] Suite metadata (`metadata.suite: ai-sdlc`, `sdlc-stage`, and `requires-skills` when it calls other skills), a `compatibility` line when it needs git, GitHub or another tool, a name of the form `<domain>-<verb>` for a new skill, and a line in `tau-shell.yaml` in stage order: see "The AI SDLC suite" in the [skills guide](../skills/README.md#the-ai-sdlc-suite).
+- [ ] One action per skill: if the description shares trigger words with a sibling skill, it ends with "Not for <x> (use <y>)".
 
 ## Sources
 

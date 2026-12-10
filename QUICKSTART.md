@@ -56,5 +56,4 @@ Use these next:
 If you often ask for the same task, make a skill and script for it:
 - [Skills and scripts guide](skills/README.md)
 - [Copilot quota forecast example skill](skills/copilot-quota-forecast/SKILL.md)
-- [Windows screenshot example skill](skills/windows-screenshot/SKILL.md)
-- [Android screenshot example skill](skills/android-screenshot/SKILL.md)
+- [App screenshot example skill](skills/app-screenshot/SKILL.md) (Windows window or Android device)

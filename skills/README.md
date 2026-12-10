@@ -25,7 +25,7 @@ For any other compatible tool, check its docs for the global skills folder and h
 In PowerShell, copy a whole skill folder to the destination used by your tool:
 
 ```powershell
-$skill = "skills\windows-screenshot"
+$skill = "skills\app-screenshot"
 $personalSkills = "$HOME\.claude\skills"
 New-Item -ItemType Directory -Force -Path $personalSkills | Out-Null
 Copy-Item -Recurse -Path $skill -Destination $personalSkills
@@ -124,50 +124,116 @@ Before running any skill, verify:
 - Required runtime is available (connected device/app/session)
 - Expected result format is known (JSON object or final path line)
 
+## The AI SDLC suite
+
+The skills form one loop: **ticket -> plan -> build -> verify -> ship -> govern**, with Jira and GitHub at its two ends. Each skill does one action; when it needs another skill's action, it links that skill instead of copying its steps. Each `SKILL.md` names its stage in `metadata.sdlc-stage` (`plan`, `build`, `verify`, `ship`, `govern`, `jira`, `util`), and the index below, `tau-shell.yaml` and the workshops are grouped by it.
+
+**Naming.** Names follow the [Agent Skills spec](https://agentskills.io/specification) (lowercase, hyphens, the folder name). Existing names stay; a new skill is named `<domain>-<verb>`; a skill is renamed only when two skills merge. Every `SKILL.md` carries:
+
+```yaml
+compatibility: Requires git and GitHub (gh CLI).   # only when it needs more than an AI tool
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: ship
+  requires-skills: github-pr-flow, pr-describe       # only when it calls other skills
+```
+
+A skill finds the skills it calls next to its own folder (`../<skill>/SKILL.md`) and stops, naming the missing one, before any write. A description that shares trigger words with a sibling ends with "Not for <x> (use <y>)". `pwsh -NoProfile -File skills/docs-sync-audit/scripts/Test-DocsLinks.ps1 -CheckSuite` checks the metadata, the required skills and the order of `tau-shell.yaml`.
+
+**Version control.** There is no "Git" group: pull requests are a hosting-platform feature, not git. `git-commit` and `pre-push` need git only; the PR skills and `jira-to-pr` need GitHub and say so in `compatibility`. A repo on another host sets `vcsHost` (below); `pr-preflight.sh` then stops before any push.
+
+## Repo adapter: `.ai-sdlc.json`
+
+Generic skills read repo-specific rules from one machine-readable file at the repo root, beside `.jira-flow.json`. Every key is optional: without the file or the key, each skill keeps its own default. Values are repo-relative paths or command lines, never URLs to fetch and run. The file has the same trust as `AGENTS.md` (repo instructions, reviewed in PRs): a skill shows any command it takes from it before running it.
+
+| Key | Read by | Value |
+|---|---|---|
+| `vcsHost` | github-pr-flow (`pr-preflight.sh`), pr-to-main, jira-to-pr, pr-split | `github` (default). Any other value stops the PR skills before a push. |
+| `planDocs` | plan-only | Folder for plan documents (default: the path in `AGENTS.md`, else `docs/plans/`, else `.todo/`) |
+| `prePushChecks` | pre-push | File with the repo's checks, in the format of a `## Pre-push checks` section |
+| `smokeTest` | pre-push | File with the repo's smoke-test routine |
+| `mergePlaybook` | github-pr-flow, pr-to-main, jira-to-pr | The repo's PR merge-readiness playbook (default `docs/PR-MERGE-READINESS-PLAYBOOK.md`) |
+| `highSeverityExamples` | github-pr-flow | File with the repo's own examples of the six High-severity categories |
+| `coverageReport`, `coverageRecipe` | jira-review | The report that lists partly built stories, and how to refresh it |
+| `planning` | jira-pi-planning, jira-size | Object: `refresh`, `playbook`, `readiness`, `notesDir`, `sizing`, `sizingCommand`, `capacityPerSprint`, `capacityPerPi`, `developers` (see jira-pi-planning) |
+
+Jira connection, profiles and workflow stay in `.jira-flow.json` (jira-flow's README).
+
+## Install and copies
+
+ai-cookbook is the only place a skill is edited; **never edit an installed copy**. TauShell serves the skills to Copilot CLI and Claude Code. A personal or project copy of a cookbook skill wins over TauShell's, so keep one only when it is intentionally different or unique to that project; remove identical copies. `bash skills/github-pr-flow/sync.sh --shadows --repo <repo>` lists them as `IDENTICAL` (remove) or `OVERRIDE` (kept on purpose). Without TauShell, `sync.sh --apply --global` installs the PR and Jira skills and everything they require; it refuses to overwrite a copy that was edited after the cookbook (port it back first, or `--force`).
+
 ## Skill index
 
-| Skill | Platform | Requires | Result |
-| --- | --- | --- | --- |
-| [copilot-quota-forecast](./copilot-quota-forecast/SKILL.md) | Windows | authenticated provider CLI (`gh` in this example) | Single JSON object |
-| [windows-screenshot](./windows-screenshot/SKILL.md) | Windows | desktop app window | Final stdout line is PNG path |
-| [android-screenshot](./android-screenshot/SKILL.md) | Android device/emulator + Windows host | `adb`, connected device | Final stdout line is PNG path |
-| [github-pr-flow](./github-pr-flow/SKILL.md) | Windows, macOS, Linux | Git, `gh`, Bash, Python 3 | PR readiness verdict or ordered PR-splitting workflow |
-| [pr-to-main](./pr-to-main/SKILL.md) | Any git repo with a GitHub remote | Git, `gh`, Bash, Python 3, a background-agent tool | Pending work landed on the default branch via a PR, from a separate worktree |
-| [jira-flow](./jira-flow/SKILL.md) | Windows, macOS, Linux | Python 3.8+, Jira Server/DC personal access token, repo `.jira-flow.json` | Compact issue digests (logs reduced), dry-run-first comments, links and workflow walks |
-| [jira-to-pr](./jira-to-pr/SKILL.md) | Any git repo with a GitHub remote | `jira-flow`, `github-pr-flow`, Git, `gh`, a background-agent tool | One Jira story or bug taken through questions and an approved plan to a merged, cross-linked PR |
-| [repository-cleanup](./repository-cleanup/SKILL.md) | Any repository and supported OS | Repository instructions and local verification tools | Approved cleanup proposal, then verified change report |
-| [repository-governance](./repository-governance/SKILL.md) | Any repository and supported OS | Repository instructions, code and docs access, and local verification tools | Read-only architecture or docs audit with `ARCH-*`/`DOC-*` findings, then approved, verified refactors or doc reconciliation |
-| [flutter-upgrade](./flutter-upgrade/SKILL.md) | Flutter/Dart projects | Flutter/Dart toolchain, package manager, repository CI guidance | Upgrade plan and verification report |
-| [plan-auto-work](./plan-auto-work/SKILL.md) | Any repository and supported OS | Approved plan and repository verification tools | Implemented plan, verified work, and parked-step report |
-| [plain-language](./plain-language/SKILL.md) | Any AI tool and OS | None | The last reply restated in plain words, with paths, commands, and numbers unchanged |
-| [docs-sync-audit](./docs-sync-audit/SKILL.md) | Any repository; link check needs PowerShell 7 | Repository docs and source, `pwsh` | Read-only docs drift report with P0-P3 findings and a link and anchor check |
-| [git-commit](./git-commit/SKILL.md) | Any git repository | Git | Related changes staged and committed with a Conventional Commits message; no push |
-| [plan-only](./plan-only/SKILL.md) | Any AI tool and OS | None | Planning with no code changes: one question at a time, research, and an updated plan document |
-| [plan-critique](./plan-critique/SKILL.md) | Any AI tool and OS | None | The 5 most serious gaps in a finished plan, each with a fix, and the plan updated before approval |
-| [pre-push](./pre-push/SKILL.md) | Any git repository | Git, Python 3.8+, the repo's own build and test tools | Branch scanned for secrets and leftovers, diff self-reviewed, CI-equivalent tests run, unexpected failures compared with the default branch, fresh-build smoke test, and a ready-or-not report; no commit or push |
+| Stage | Skill | Action | Requires | Result |
+| --- | --- | --- | --- | --- |
+| plan | [plan-only](./plan-only/SKILL.md) | Plan a change without coding | None | Questions one at a time, research, an updated plan document |
+| plan | [plan-critique](./plan-critique/SKILL.md) | Attack a finished plan | None | The 5 most serious gaps, each with a fix, written into the plan |
+| build | [plan-auto-work](./plan-auto-work/SKILL.md) | Build an approved plan | Approved plan, the repo's checks | Implemented plan, verified work, parked-step report |
+| build | [flutter-upgrade](./flutter-upgrade/SKILL.md) | Upgrade Flutter, Dart or pub packages | Flutter/Dart toolchain, repo CI guidance | Upgrade plan and verification report |
+| verify | [pre-push](./pre-push/SKILL.md) | Check work before a push | Git, Python 3.8+, the repo's build and test tools | Secrets and leftovers scan, self-review, CI-equivalent tests, smoke test, ready-or-not report |
+| verify | [triage](./triage/SKILL.md) | Diagnose a failure from logs | The logs and notes | Ranked hypotheses with evidence and a safe reproduction |
+| ship | [git-commit](./git-commit/SKILL.md) | Commit related changes | Git | A Conventional Commits commit; no push |
+| ship | [pr-describe](./pr-describe/SKILL.md) | Write a PR description | Git, `gh` | Story, defect or plain PR body from evidence |
+| ship | [github-pr-flow](./github-pr-flow/SKILL.md) | Drive one open PR to merge | Git, `gh`, Bash, Python 3 | Green CI, resolved threads (High severity never parked), merged PR, synced branch |
+| ship | [pr-split](./pr-split/SKILL.md) | Split a large branch into PRs | Git, `gh`, Bash | An ordered series of small PRs, each passing the checks |
+| ship | [pr-to-main](./pr-to-main/SKILL.md) | Ship pending work end to end | Git, `gh`, Bash, Python 3, a background-agent tool | Pending work merged via a PR from a separate worktree; working branch synced |
+| govern | [repository-governance](./repository-governance/SKILL.md) | Audit and refactor architecture | Repo instructions and checks | `ARCH-*` findings, then approved, verified refactors and architecture docs |
+| govern | [docs-governance](./docs-governance/SKILL.md) | Audit and reconcile documentation | Repo docs and sources | `DOC-*` findings with freshness scores, then approved reconciliation |
+| govern | [docs-sync-audit](./docs-sync-audit/SKILL.md) | Check docs against the code | Repo docs and source; `pwsh` for the link check | Read-only drift report (P0-P3) with a link and anchor check |
+| govern | [repository-cleanup](./repository-cleanup/SKILL.md) | Clean repo hygiene | Repo instructions and checks | Approved hygiene proposal (git index, artifacts, disk, leftover worktrees and branches), then a verified report |
+| jira | [jira-flow](./jira-flow/SKILL.md) | Read and update one Jira issue | Python 3.8+, Jira Server/DC token, `.jira-flow.json` | Digests, history, dry-run-first writes, reviewed batch `apply` |
+| jira | [jira-to-pr](./jira-to-pr/SKILL.md) | Deliver one Jira issue as a merged PR | jira-flow, plan and PR skills, `gh`, a background-agent tool | Questions, an approved plan, a merged cross-linked PR, the issue moved on |
+| jira | [jira-review](./jira-review/SKILL.md) | Decide the status of partly built stories | jira-flow | One card per story; the owner's status and comment applied |
+| jira | [jira-ac-recheck](./jira-ac-recheck/SKILL.md) | Recheck finished stories after their AC changed | jira-flow | Gap comments and AC rewrites after one batch approval; a table for managers |
+| jira | [jira-size](./jira-size/SKILL.md) | Size stories | jira-flow, the repo's sizing source | Approved Story Points written through `apply` |
+| jira | [jira-pi-planning](./jira-pi-planning/SKILL.md) | Plan and rebalance PIs and sprints | jira-flow, jira-size | Approved moves applied, a dated planning note |
+| util | [app-screenshot](./app-screenshot/SKILL.md) | Capture the running app | Windows; `adb` for Android | Final stdout line is the PNG path |
+| util | [plain-language](./plain-language/SKILL.md) | Restate a reply in plain words | None | The last reply in plain words, facts unchanged |
+| util | [copilot-quota-forecast](./copilot-quota-forecast/SKILL.md) | Forecast quota burn | Windows, an authenticated provider CLI (`gh`) | Single JSON object |
+
+### Renamed and retired skills
+
+| Old name or part | Now | Since |
+| --- | --- | --- |
+| `windows-screenshot`, `android-screenshot` | `app-screenshot` (one skill, both targets) | 2026-12-10 |
+| github-pr-flow's split mode (`SPLIT-LARGE-BRANCH.md`) | `pr-split` | 2026-12-10 |
+| repository-governance docs-00, docs-01, docs-02 | `docs-governance` | 2026-12-10 |
+| jira-to-pr's PR body templates | `pr-describe` | 2026-12-10 |
+| Sizing inside jira-pi-planning | `jira-size` | 2026-12-10 |
+| CSMS-only `jira-review`, `jira-ac-recheck`, `jira-pi-planning` | cookbook skills of the same names | 2026-12-10 |
+
+Dated notes and delivered workshop material may still use the old names; read them against this table.
 
 ## Quick decision table
 
 | Request type | Use this | Example phrase | Common wrong choice |
 | --- | --- | --- | --- |
-| Quota and burn forecast | [copilot-quota-forecast](./copilot-quota-forecast/SKILL.md) | "Will I run out of quota this month?" | Long ad-hoc prompt without running the forecast script |
-| Screenshot of native Windows app | [windows-screenshot](./windows-screenshot/SKILL.md) | "Capture a screenshot of the Flutter app window" | Browser screenshot tooling for non-browser native app windows |
-| Screenshot of connected Android device app | [android-screenshot](./android-screenshot/SKILL.md) | "Take screenshot from connected Android phone" | `windows-screenshot` when target is Android device/emulator |
-| Prepare or split GitHub PRs | [github-pr-flow](./github-pr-flow/SKILL.md) | "Check this PR for merge readiness" | Running cleanup before verifying the PR merged |
-| Read or update a Jira issue | [jira-flow](./jira-flow/SKILL.md) | "What does VTA-123 need?" | Pasting whole logs or running writes without the dry run first |
-| Implement a Jira story or bug end to end | [jira-to-pr](./jira-to-pr/SKILL.md) | "Implement VTA-123" | Coding before the clarifying questions and plan are approved |
-| Plan or perform repository cleanup | [repository-cleanup](./repository-cleanup/SKILL.md) | "Propose a safe cleanup pass" | Deleting ignored files without inspecting them |
-| Audit architecture or plan systemic refactoring | [repository-governance](./repository-governance/SKILL.md) | "Audit this codebase for duplication and propose a refactor roadmap" | Editing before presenting evidence and getting approval for the concrete scope |
-| Audit or clean up project documentation | [repository-governance](./repository-governance/SKILL.md) | "Audit our docs for stale and duplicate content" | Deleting old docs before moving their unique decisions and lessons |
-| Upgrade Flutter, Dart, or pub packages | [flutter-upgrade](./flutter-upgrade/SKILL.md) | "Plan a safe Flutter SDK upgrade" | Updating only the obvious SDK pin or sharing credentials in logs |
-| Implement an approved plan autonomously | [plan-auto-work](./plan-auto-work/SKILL.md) | "Implement the plan end to end" | Starting without an approved plan or silently changing models |
-| A reply was too dense or full of jargon | [plain-language](./plain-language/SKILL.md) | "I did not follow that, say it in plain English" | Asking for a new, longer answer |
-| Check docs against code, commands, and links | [docs-sync-audit](./docs-sync-audit/SKILL.md) | "Are the docs stale after this change?" | `repository-governance`, which decides what to keep or merge, not whether claims are true |
-| Commit changes | [git-commit](./git-commit/SKILL.md) | "Commit this with a conventional message" | `git add -A` over unrelated changes, or pushing without being asked |
 | Plan a change without coding yet | [plan-only](./plan-only/SKILL.md) | "plan only: add retry handling to the sync job" | Asking for a plan without the rules, then finding code was changed |
 | Find gaps in a plan before you approve it | [plan-critique](./plan-critique/SKILL.md) | "Try to break this plan" | Approving a plan whose done criteria nobody can check |
+| Implement an approved plan autonomously | [plan-auto-work](./plan-auto-work/SKILL.md) | "Implement the plan end to end" | Starting without an approved plan or silently changing models |
+| Upgrade Flutter, Dart, or pub packages | [flutter-upgrade](./flutter-upgrade/SKILL.md) | "Plan a safe Flutter SDK upgrade" | Updating only the obvious SDK pin or sharing credentials in logs |
 | Check work before you push or open a PR | [pre-push](./pre-push/SKILL.md) | "Check this before I push" | Pushing first and finding the secret, the broken test or the stale build in review |
-| Browser page screenshot | Browser screenshot tool | "Screenshot this web page in the browser" | Do not use `windows-screenshot` for browser pages |
+| A build, test or device failure | [triage](./triage/SKILL.md) | "Why did this test fail? Here is the log" | Asking for a fix before a reproduction |
+| Commit changes | [git-commit](./git-commit/SKILL.md) | "Commit this with a conventional message" | `git add -A` over unrelated changes, or pushing without being asked |
+| Write or update a PR description | [pr-describe](./pr-describe/SKILL.md) | "Write the PR description" | A body that claims tests nobody ran |
+| Get one open PR merged | [github-pr-flow](./github-pr-flow/SKILL.md) | "Check this PR for merge readiness" | Parking a High-severity finding because the round limit was reached |
+| A branch too big for one review | [pr-split](./pr-split/SKILL.md) | "Split this branch into smaller PRs" | Replaying the whole branch history into each PR |
+| Ship pending work as a PR and merge it | [pr-to-main](./pr-to-main/SKILL.md) | "Ship this" | Merging main into the working branch after a squash merge |
+| Audit architecture or plan systemic refactoring | [repository-governance](./repository-governance/SKILL.md) | "Audit this codebase for duplication and propose a refactor roadmap" | Editing before presenting evidence and getting approval for the concrete scope |
+| Audit or clean up project documentation | [docs-governance](./docs-governance/SKILL.md) | "Audit our docs for stale and duplicate content" | Deleting old docs before moving their unique decisions and lessons |
+| Check docs against code, commands, and links | [docs-sync-audit](./docs-sync-audit/SKILL.md) | "Are the docs stale after this change?" | `docs-governance`, which decides what to keep or merge, not whether claims are true |
+| Clean leftovers, artifacts, or disk | [repository-cleanup](./repository-cleanup/SKILL.md) | "Remove leftover worktrees and merged branches" | Deleting ignored files without inspecting them, or refactoring code under "cleanup" |
+| Read or update a Jira issue | [jira-flow](./jira-flow/SKILL.md) | "What does VTA-123 need?" | Pasting whole logs or running writes without the dry run first |
+| Implement a Jira story or bug end to end | [jira-to-pr](./jira-to-pr/SKILL.md) | "Implement VTA-123" | Coding before the clarifying questions and plan are approved |
+| Decide what partly built stories are | [jira-review](./jira-review/SKILL.md) | "Go through the partial stories one by one" | Moving a story to Done that is only partly built |
+| AC changed after stories were finished | [jira-ac-recheck](./jira-ac-recheck/SKILL.md) | "The AC were updated, are our Done stories still done?" | Moving status instead of writing the gap down |
+| Size stories | [jira-size](./jira-size/SKILL.md) | "Auto-size PI 5" | Full capability size for work that is already built |
+| Plan or rebalance a PI or sprint | [jira-pi-planning](./jira-pi-planning/SKILL.md) | "PI4 is underfilled, rebalance it" | Scheduling host-blocked work |
+| Screenshot of a running app | [app-screenshot](./app-screenshot/SKILL.md) | "Capture the Flutter app window" or "Take an Android screenshot" | Browser screenshot tooling for a native app |
+| A reply was too dense or full of jargon | [plain-language](./plain-language/SKILL.md) | "I did not follow that, say it in plain English" | Asking for a new, longer answer |
+| Quota and burn forecast | [copilot-quota-forecast](./copilot-quota-forecast/SKILL.md) | "Will I run out of quota this month?" | Long ad-hoc prompt without running the forecast script |
+| Browser page screenshot | Browser screenshot tool | "Screenshot this web page in the browser" | Do not use `app-screenshot` for browser pages |
 
 ## Reusable skill template
 
@@ -179,23 +245,22 @@ It includes required fields, example requests, limits, expected results, error c
 To reuse a skill, ask the AI tool to import it and give the path to its folder.
 
 Practical prompt example:
-- "Import the skill from C:/path/to/ai-cookbook/skills/windows-screenshot into this repo."
+- "Import the skill from C:/path/to/ai-cookbook/skills/app-screenshot into this repo."
 
 Copy/paste starters:
-- Same repo: "Import the skill from ./skills/windows-screenshot into this repo."
-- Another repo: "Import the skill from C:/path/to/other-repo/skills/android-screenshot and adapt only the file paths that need to change."
+- Same repo: "Import the skill from ./skills/app-screenshot into this repo."
+- Another repo: "Import the skill from C:/path/to/other-repo/skills/app-screenshot and adapt only the file paths that need to change."
 
 This saves setup time and keeps the skill's tested requests, results, and safety rules.
 
 ## Example skills in this repo
 
 - [Copilot quota forecast example](./copilot-quota-forecast/SKILL.md)
-- [Windows screenshot capture example](./windows-screenshot/SKILL.md)
-- [Android screenshot capture example](./android-screenshot/SKILL.md)
-- [GitHub PR flow](./github-pr-flow/SKILL.md)
+- [App screenshot capture example](./app-screenshot/SKILL.md) (Windows window or Android device)
+- [GitHub PR flow](./github-pr-flow/SKILL.md), [PR describe](./pr-describe/SKILL.md), [PR split](./pr-split/SKILL.md) and [PR to main](./pr-to-main/SKILL.md)
 - [Jira flow](./jira-flow/SKILL.md) and [Jira to PR](./jira-to-pr/SKILL.md)
 - [Repository cleanup](./repository-cleanup/SKILL.md)
-- [Repository governance](./repository-governance/SKILL.md)
+- [Repository governance](./repository-governance/SKILL.md) and [Docs governance](./docs-governance/SKILL.md)
 - [Flutter and Dart upgrade](./flutter-upgrade/SKILL.md)
 - [Plan auto-work](./plan-auto-work/SKILL.md)
 
@@ -219,48 +284,37 @@ Original files came from:
 If it fails:
 - If provider CLI call fails, run auth status and re-authenticate (`gh auth status`, `gh auth login` in this example).
 
-## Example 2: Windows screenshot capture
+## Example 2: App screenshot capture
 
-How it works:
-1. Skill runs [capture.ps1](./windows-screenshot/capture.ps1) with a title substring.
+How it works, Windows window:
+1. Skill runs [capture-windows.ps1](./app-screenshot/scripts/capture-windows.ps1) with a title substring.
 2. Script finds the visible app window, restores it if minimized, and captures it with `PrintWindow`.
 3. Script saves the PNG in a temporary folder and prints the full path as the last line.
 4. Skill returns the file path instead of pasting image data into chat.
 
+How it works, Android device or emulator:
+1. Skill runs [capture-android.ps1](./app-screenshot/scripts/capture-android.ps1).
+2. Script finds a connected adb device or uses the requested device ID, and wakes it to avoid a screensaver or idle-lock image.
+3. Script finds the open app, takes the screenshot, copies it to a temporary folder, and prints the path as the last line.
+
 Why the skill helps:
-- Avoids repeat fixes for display scaling and window capture.
-- The result is one path line.
+- Avoids repeat fixes for display scaling, window capture and ADB device selection.
+- The result is one path line on both targets.
 - It does not send the image into chat unless asked.
 
-Source this was ported from:
+Source the Windows part was ported from:
 - `<other-repo>/.gsd/skills/screenshot/`
 
 If it fails:
-- If no window matches, list candidates with `Get-Process | Where-Object MainWindowTitle | Select-Object Id,ProcessName,MainWindowTitle`.
+- Windows, no window matches: list candidates with `Get-Process | Where-Object MainWindowTitle | Select-Object Id,ProcessName,MainWindowTitle`.
+- Android, no device is usable: run `adb devices`. If it says `unauthorized`, accept the USB debugging prompt on the device.
 
-## Example 3: Android screenshot capture
-
-How it works:
-1. Skill runs [capture.ps1](./android-screenshot/capture.ps1).
-2. Script finds a connected adb device or uses the requested device ID.
-3. Script wakes device to avoid screensaver/idle lock visual state.
-4. Script finds the open app and uses its name in the output file.
-5. Script takes the screenshot, copies it to a temporary folder, and prints the path as the last line.
-
-Why the skill helps:
-- Saves the repeated adb steps in one place.
-- Returns one path line, like windows-screenshot.
-- Avoids repeating device-selection and command fixes.
-
-If it fails:
-- If no device is usable, run `adb devices`. If it says `unauthorized`, accept the USB debugging prompt on the device.
-
-## Example 4: Repository governance
+## Example 3: Repository and docs governance
 
 How it works:
-1. Skill picks one workflow. The names show the run order: `code-01` audit -> `code-02` refactoring -> `code-03` docs sync, and `docs-00` structure -> `docs-01` audit -> `docs-02` reconcile.
+1. Pick the skill: [repository-governance](./repository-governance/SKILL.md) for architecture (`code-01` audit -> `code-02` refactoring -> `code-03` docs sync), [docs-governance](./docs-governance/SKILL.md) for documentation (`docs-00` structure -> `docs-01` audit -> `docs-02` reconcile).
 2. Skill reads the repository's instructions and the shared governance contract (trust labels, confidence, finding format, freshness score).
-3. Audits are read-only and return `ARCH-*` or `DOC-*` findings with evidence and a prioritized plan.
+3. Audits are read-only and return `ARCH-*` or `DOC-*` findings with evidence and a prioritized plan. The docs audit runs docs-sync-audit for docs-vs-code drift.
 4. After you approve finding IDs, the skill applies them in small slices, keeps unique knowledge, and runs the repository's own checks.
 
 Why the skill helps:
