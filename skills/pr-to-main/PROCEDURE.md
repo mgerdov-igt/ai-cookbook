@@ -6,7 +6,9 @@ You ship every pending change in `<REPO_ROOT>` to the default branch as a review
 
 Keep your own context small: read only failing log steps, never whole CI logs or whole files you do not need; use the scripts' compact output.
 
-**Scripts.** Use `<REPO_ROOT>/tools/pr-review/` if it exists (it travels with the repo, also present in the worktree); otherwise `~/.copilot/skills/github-pr-flow/scripts/` or `~/.claude/skills/github-pr-flow/scripts/`. Call them as `bash <scripts>/<name>`. Call this directory `<scripts>` below. Each script's header comment is its usage doc.
+**Scripts.** Use `<REPO_ROOT>/tools/pr-review/` if it exists (it travels with the repo, also present in the worktree); otherwise the `scripts/` folder of the `github-pr-flow` skill next to this skill's folder (`../github-pr-flow/scripts/`). Call them as `bash <scripts>/<name>`. Call this directory `<scripts>` below. Each script's header comment is its usage doc. If neither exists, stop and say that `github-pr-flow` is missing.
+
+**Rules this procedure does not repeat** live in `../github-pr-flow/references/MERGE-READINESS.md` (call it MERGE-READINESS below): the loop and its exit codes, thread handling, the round limit and the High-severity definition, merge, and the branch sync after a squash merge. Read it once before Phase 2.
 
 **Temp files** go under `$TEMP/pr-to-main-<ship-branch>/` only (never in `<REPO_ROOT>`, never in the worktree), deleted in Phase 6.
 
@@ -28,26 +30,17 @@ Keep your own context small: read only failing log steps, never whole CI logs or
 
 ## Phase 2: Commit, push, open the PR (worktree only)
 
+- `bash <scripts>/pr-preflight.sh` first: exit 30 or 31 stops the run before any push; report what is missing.
 - Read the whole diff once as a reviewer would (regressions, missing consumers, resource cleanup, error paths, leftovers) and fix what you find **before** pushing: each finding caught here saves a review round and a CI cycle.
 - Split into logical commits when the change separates naturally; write real messages from the diff, ending with the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
-- `git push -u origin <ship-branch>`; reuse an existing PR (`gh pr list --head <ship-branch>`) or `gh pr create --base <default> --title ... --body ...`.
-- **Request the review bot immediately, always:** `gh pr edit <n> --add-reviewer "@copilot"`. Only an actual API/permission failure excuses skipping it. The bot may be invisible in `reviewRequests` (it posts as `copilot-pull-request-reviewer`); judge it by `gh api repos/<owner>/<repo>/pulls/<n>/reviews`.
-- Do not wait for the review before continuing: it runs in parallel with CI, and `pr-watch.sh` will not report CLEAN until the bot has looked at the current tip.
+- `git push -u origin <ship-branch>`; reuse an existing PR (`gh pr list --head <ship-branch>`) or open one with the title and body written by the `pr-describe` skill (`../pr-describe/SKILL.md`, plain template unless a ticket is in scope).
+- Request the review bot at once and do not wait for it (MERGE-READINESS §1).
 
 ## Phase 3: Drive to merge-ready
 
-If the repo has `docs/PR-MERGE-READINESS-PLAYBOOK.md`, read it (its core is short; its separate gotchas file only when something fails) and follow it: its protected-contract list and CI commands override anything generic here. Without one, apply the same method: reproduce CI locally, classify each failure as caused-by-this-PR (fix) or pre-existing (document, do not fix unless trivial).
+Follow MERGE-READINESS §2 and §3 (fix CI, `pr-watch.sh --loop <n>` and its exit codes, threads, round limit with the High-severity rule). The repo's own merge playbook, when it has one, overrides anything generic: the path in `.ai-sdlc.json` key `mergePlaybook`, else `docs/PR-MERGE-READINESS-PLAYBOOK.md`; read its core, and its gotchas file only when something fails.
 
-The loop is one blocking call: `bash <scripts>/pr-watch.sh --loop <n>`. Never write your own wait loop; never wait on CI alone. Act on its exit code:
-
-- **10** threads open (CI already cancelled): `pr-threads.sh <n> --text`; decide each thread on its merits (regression: fix; real but pre-existing: backlog entry; false positive: evidence); **fix all of them, validate locally, push once**; `pr-reply.sh` with evidence, `pr-resolve.sh` (several ids per call); loop again.
-- **11** branch was behind and was updated: loop again. **12** DIRTY: merge the base in the worktree, resolve (never pick a side in code you do not own), test, push.
-- **13** CI failed on the tip: read only the failing step's log, fix, `pr-watch.sh --cancel-ci <n>` if another run is still going, push.
-- **17** nothing to act on yet: call the loop again.
-- **16** PARK (round limit, default 4 bot reviews; `PR_ROUND_LIMIT`): do not fix, do not cancel CI. Add one entry per open thread to `docs/backlog/<topic>-known-issues.md` (thread link, file, finding, failure scenario, severity, suggested fix); push that one documentation commit; reply with the link and resolve each thread; list the parked items in the PR description under "Known issues (parked after N review rounds)", flagging any that touch money, security or data; then loop again and merge.
-- **0** CLEAN: go to Phase 4.
-
-Judgment calls: never touch a protected contract to make a check pass; only additive shims under CI pressure, never rewrites of untested business logic. If a real non-trivial pre-existing bug surfaces, message the spawning session (fix now / skip and document / investigate) and keep going on everything else. Never approve your own PR.
+Specific to this skill: if a real non-trivial pre-existing bug surfaces, message the spawning session (fix now / skip and document / investigate) and keep going on everything else. Never touch a protected contract to make a check pass. Never approve your own PR.
 
 ## Phase 4: Merge
 
@@ -57,8 +50,7 @@ This skill carries a standing, pre-authorized bypass for the required-human-appr
 
 ## Phase 5 and 6: Sync the working branch, clean up
 
-**Why this is not "merge main into the user's branch".** The default branch takes squash merges only, so a PR lands as ONE NEW COMMIT and the user's branch keeps the originals: git shows "N ahead, M behind" for identical content, review-round fixes exist only on the PR branch and the default branch, and a merge of the default branch into the user's branch conflicts on every file both touched and leaves a merge commit each time. The user's branch is therefore MOVED, not merged: reset to the default branch when nothing newer sits on it, or `rebase --onto` the default branch past the shipped commits when newer work does. `pr-sync-branch.sh` does exactly that, with its safety checks.
-
+The default branch takes squash merges, so the user's branch is **moved, not merged** (MERGE-READINESS §7 explains why).
 
 From `<REPO_ROOT>`, in this order:
 

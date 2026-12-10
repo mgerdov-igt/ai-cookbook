@@ -69,7 +69,7 @@ for n in nodes:
     first = cs[0] if cs else {}
     print(f\"--- thread {n['id']} | reply-to {first.get('databaseId','')} | {n['path']}:{n.get('line')}\")
     for c in cs:
-        print((c.get('body') or '').strip()[:1500])
+        print((c.get('body') or '').strip())
         print()
 print(f'{len(nodes)} open thread(s)')
 "

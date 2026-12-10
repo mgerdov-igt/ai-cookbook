@@ -6,6 +6,7 @@ One Jira issue `<KEY>` → clarified requirements → approved plan → implemen
 
 - **`<jira>`** is `python3 <REPO_ROOT>/tools/jira/jira.py` if that file exists, else `python3 <skills>/jira-flow/scripts/jira.py`, where `<skills>` is the folder that holds this skill's folder (jira-flow sits next to it). Always run it from `<REPO_ROOT>`. Its usage text (no arguments) is the command reference; the `jira-flow` SKILL.md has the rules.
 - **`<scripts>`** is the PR tooling: `<REPO_ROOT>/tools/pr-review/` if present, else `<skills>/github-pr-flow/scripts/`. Run each as `bash <scripts>/<name>`.
+- **Skills this procedure calls** (they sit next to this skill's folder; `metadata.requires-skills` lists them): `plan-only` (the planning method of Phases 1 and 2), `plan-auto-work` (the build method of Phase 3), `pr-describe` (the PR body of Phase 4), `github-pr-flow` (preflight, merge readiness and merge of Phases 4 and 5). If one is missing, stop before any write and name it. This procedure adds only the Jira parts; it does not repeat theirs.
 - **Work folder:** `<REPO_ROOT>/.jira-flow/<KEY>/` (gitignored). It holds `digest.md`, `attachments/`, `state.json`, `questions.md`, `plan.md`, comment drafts and `resolve-fields.json`. Sub-agents get **paths** to these files, never pasted content.
 - **`state.json`:** `{"key", "profile", "phase", "branch", "worktree", "pr", "updated"}`. `phase` is one of `intake`, `waiting_answers`, `planning`, `waiting_approval`, `approved`, `implementing`, `pr_open`, `merged`, `closed`, `stopped`. Update it at every phase change; resuming means reading it.
 - **Jira writes:** run each write once without `--yes` and check the `PLAN` line, then run it with `--yes`. The user's request to run this workflow authorises the writes listed in this procedure, and only those. If the tool says read-only mode, carry on and list every skipped write in the final report.
@@ -52,6 +53,8 @@ One Jira issue `<KEY>` → clarified requirements → approved plan → implemen
 
 ## Phase 1: Clarify (session)
 
+Use plan-only's method (`<skills>/plan-only/SKILL.md`: one question at a time with a recommended answer, established practice, nothing changed). The Jira-specific parts follow.
+
 Read the code areas the issue touches: targeted search, not whole trees. List only questions whose answer would change the implementation or the tests. Number them Q1..Qn, each with your proposed default answer.
 
 - **story:** missing or ambiguous AC, edge cases, config versus code (in a config-driven repo, ask whether the behaviour belongs in config), UI text, out-of-scope items.
@@ -88,7 +91,7 @@ Write `plan.md`:
 
     Show the fields with the plan; approving the plan approves them. `<jira> transitions <KEY> --fields` (on an issue in In Progress) shows any extra screen field.
 
-Show the plan to the user. Post a short version (15 lines at most: approach, steps, tests, "reply *approved* to proceed") with `upsert-comment --marker plan --title "Implementation plan"`.
+Show the plan to the user. Before approval, offer plan-only's critique step once ("Run a plan critique first?"; `<skills>/plan-critique/SKILL.md`). Post a short version (15 lines at most: approach, steps, tests, "reply *approved* to proceed") with `upsert-comment --marker plan --title "Implementation plan"`.
 
 **Approval** is either the user approving in the session, or `<jira> replies <KEY> --marker plan` printing `APPROVED`. That means a reply posted after the plan comment's last edit that starts with *approved*, *lgtm* or *go ahead*. If neither has happened yet, set `phase: waiting_approval` and stop. If the plan changes after feedback, edit the plan comment; that resets the approval clock.
 
@@ -100,7 +103,7 @@ After approval:
 ## Phase 3: Implement (background agent)
 
 1. Default branch `<default>` comes from `git symbolic-ref refs/remotes/origin/HEAD`. Branch `<KEY>-<short-slug>`. Worktree: `git fetch origin && git worktree add ../<repo-name>--<KEY> -b <branch> origin/<default>`. Never touch the user's folder or branch. Save `branch` and `worktree` in `state.json` and set `phase: implementing`.
-2. Implement `plan.md` step by step in the worktree, applying `plan-auto-work`'s method: verify each step before the next, and record real evidence. Follow the repo's own instructions (AGENTS.md, playbooks, protected contracts).
+2. Implement `plan.md` step by step in the worktree with `plan-auto-work`'s method (`<skills>/plan-auto-work/SKILL.md`): verify each step before the next, and record real evidence. Follow the repo's own instructions (AGENTS.md, playbooks, protected contracts).
 3. **defect:** commit the failing test first and show that it fails; then commit the fix and show that the test passes. Both results go in the PR body.
 4. Commit messages start with `<KEY>: `. Run the repo's local checks (analyze, affected tests) before pushing.
 5. **defect, fix done and unit tests green:** in `resolve-fields.json`, rewrite only the free-text fields from the real change (Resolution Description, Modules Affected, Evaluation Notes, and Unit Test Results with the test names and the local result). Keep the user-approved choices (Repair Code, Origination, Fix Version). Then `<jira> walk <KEY> --event fixed --fields-file .jira-flow/<KEY>/resolve-fields.json` (dry run, then `--yes`) → Resolved, Ready for Unit Test/Review/Inspection.
@@ -118,59 +121,23 @@ After approval:
 
 ## Phase 4: PR and links (background agent)
 
-1. Push, then `gh pr create --base <default> --title "<KEY>: <summary>" --body-file <body.md>`, then `gh pr edit <n> --add-reviewer "@copilot"`.
-2. `<jira> remotelink <KEY> --url <PR url> --title "PR #<n>: <title>"`, then `<jira> walk <KEY> --event pr_opened --fields-file .jira-flow/<KEY>/resolve-fields.json` → Ready for Dev Integration (TIR; Resolution = Fixed is set on this step).
-3. **Dev-integration comment** (`--marker dev-integration --title "Ready for Dev Integration: PR #<n>"`; a story uses `--marker status --title "Status"`):
+1. `bash <scripts>/pr-preflight.sh`: exit 30 or 31 stops before the push; set `phase: stopped` and report what is missing.
+2. Push, then open the PR with the title `<KEY>: <summary>` and the body written by `pr-describe` (`<skills>/pr-describe/SKILL.md`): give it `.jira-flow/<KEY>/digest.md`, `plan.md` and the test results; the profile picks its story or defect template. Then `gh pr edit <n> --add-reviewer "@copilot"`.
+3. `<jira> remotelink <KEY> --url <PR url> --title "PR #<n>: <title>"`, then `<jira> walk <KEY> --event pr_opened --fields-file .jira-flow/<KEY>/resolve-fields.json` → Ready for Dev Integration (TIR; Resolution = Fixed is set on this step).
+4. **Dev-integration comment** (`--marker dev-integration --title "Ready for Dev Integration: PR #<n>"`; a story uses `--marker status --title "Status"`):
    ```markdown
    PR: [#<n> <title>](<PR url>) on branch `<branch>`, into `<default>`.
    Fix: <one or two sentences>. Regression test: `<test name>` (failed before, passes now).
    Unit tests: <command> - <N passed>.
    CI: running. Copilot review: requested.
    ```
-4. Set `pr` and `phase: pr_open` in `state.json`.
-
-**PR body: story**
-
-```markdown
-Jira: [<KEY>](<url>/browse/<KEY>) - <summary>
-
-## Acceptance criteria
-| AC | Status | Evidence |
-|---|---|---|
-| AC1 <short> | MET | `path/to/test.dart` "test name"; screenshot/log |
-
-## Changes
-- <one line per logical change>
-
-## Testing
-<commands run and results>
-```
-
-**PR body: defect**
-
-```markdown
-Jira: [<KEY>](<url>/browse/<KEY>) - <summary>
-
-## Root cause
-## Fix
-## Regression test
-<test name>: failed before the fix (<commit>), passes after.
-## Log evidence
-<reduced-log lines with @L numbers>
-## Risk
-```
-
-The PR body is the source of truth. Edit it (`gh pr edit --body-file`); do not add comments.
+5. Set `pr` and `phase: pr_open` in `state.json`.
 
 ## Phase 5: Merge (background agent)
 
-Follow `pr-to-main`'s `PROCEDURE.md`, **Phases 3 and 4 only**:
-- the repo's merge-readiness playbook if it has one;
-- the `bash <scripts>/pr-watch.sh --loop <n>` exit codes;
-- the round limit of 4 with parking;
-- `bash <scripts>/pr-merge.sh <n> --admin`.
+Follow github-pr-flow's merge readiness (`<skills>/github-pr-flow/references/MERGE-READINESS.md`, §2 to §4): the repo's merge playbook if it has one (`.ai-sdlc.json` key `mergePlaybook`), the `pr-watch.sh --loop <n>` exit codes, the round limit with its High-severity rule, and `bash <scripts>/pr-merge.sh <n> --admin` (this workflow carries the same standing bypass as pr-to-main).
 
-Keep the AC table in the PR body current when review changes something. When the PR is ready to merge (or parked), edit the dev-integration comment's last line once with the outcome: `CI: green (<run url>). Copilot review: <r> rounds, <n> findings fixed, <p> parked (<one line each>).` Do not edit it on every round. After the merge, set `phase: merged`.
+Keep the AC table in the PR body current when review changes something (`pr-describe`, edit the body). When the PR is ready to merge (or parked), edit the dev-integration comment's last line once with the outcome: `CI: green (<run url>). Copilot review: <r> rounds, <n> findings fixed, <p> parked (<one line each>).` Do not edit it on every round. After the merge, set `phase: merged`.
 
 ## Phase 6a: Close-out (background agent)
 

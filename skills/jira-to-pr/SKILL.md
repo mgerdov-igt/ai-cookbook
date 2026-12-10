@@ -1,11 +1,16 @@
 ---
 name: jira-to-pr
-description: Take one Jira story or bug/TIR from requirements to a merged PR. Digest the issue, ask clarifying questions in the session and/or as one Jira comment, write a plan and get it approved, implement it in a separate worktree, open one PR linked both ways with the issue, drive it to merge, then move the issue to its configured status, with a few clean, edited-in-place comments on both sides. Resumable when answers or approval arrive later on Jira. Invoke on "implement VTA-123", "jira-to-pr VTA-123", "work on this ticket", "list my Jira tickets", "take the next Jira ticket", "run with POA-456", "fix TIR ABC-456", "resume VTA-123", "any Jira replies?".
+description: Take one Jira story or bug/TIR from requirements to a merged PR. Digest the issue, ask clarifying questions in the session and/or as one Jira comment, write a plan and get it approved, implement it in a separate worktree, open one PR linked both ways with the issue, drive it to merge, then move the issue to its configured status, with a few clean, edited-in-place comments on both sides. Resumable when answers or approval arrive later on Jira. Invoke on "implement VTA-123", "jira-to-pr VTA-123", "work on this ticket", "list my Jira tickets", "take the next Jira ticket", "run with POA-456", "fix TIR ABC-456", "resume VTA-123", "any Jira replies?". Not for many stories at once (use jira-ac-recheck, jira-review or jira-pi-planning).
+compatibility: Requires git and GitHub (gh CLI), Python 3.8+ with a Jira Server/DC token, and a background-agent tool.
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: jira
+  requires-skills: jira-flow, plan-only, plan-critique, plan-auto-work, pr-describe, github-pr-flow
 ---
 
 # Jira to PR
 
-One Jira issue (Story or Bug/TIR) → one PR in the current repo → merged. It needs the `jira-flow` skill (`jira.py`, configured by the repo's `.jira-flow.json`) and `github-pr-flow` (PR scripts). Full procedure: `PROCEDURE.md` next to this file.
+One Jira issue (Story or Bug/TIR) → one PR in the current repo → merged. This skill owns the Jira parts (intake, questions and plan comments, status walks, close-out) and calls other skills for the rest: `jira-flow` (`jira.py`, configured by the repo's `.jira-flow.json`), `plan-only` and `plan-critique` (planning method), `plan-auto-work` (build), `pr-describe` (PR body), `github-pr-flow` (preflight, merge readiness, scripts). Full procedure: `PROCEDURE.md` next to this file.
 
 ## What to do when invoked
 

@@ -29,8 +29,8 @@ Do not take target-branch conflict files from the source branch automatically. C
 For each PR:
 
 1. Run the checks that apply to the changed paths, then the full checks required by the repo.
-2. Open the PR against the target branch.
-3. Follow [Merge readiness](./MERGE-READINESS.md) to get checks green and resolve every review thread.
+2. Open the PR against the target branch, with its description written by [pr-describe](../../pr-describe/SKILL.md).
+3. Follow [Merge readiness](../../github-pr-flow/references/MERGE-READINESS.md) to get checks green and resolve every review thread.
 4. Merge only when required reviews and repo rules allow it.
 5. Update the table and start the next PR from the latest target branch.
 
@@ -38,6 +38,6 @@ If a split exposes a bug or requires changing behavior, stop that change. Record
 
 ## 5. Finish Safely
 
-Compare the target branch with the recorded source commit. Resolve any remaining paths before closing the split. If the source branch will stay in use, bring the target branch back into it only when the source worktree is clean. Do not force-push or resolve conflicts by guessing.
+Compare the target branch with the recorded source commit. Resolve any remaining paths before closing the split. If the source branch will stay in use, move it onto the target branch with github-pr-flow's `pr-sync-branch.sh` (reset, or rebase past the shipped commits; see "After a squash merge" in [Merge readiness](../../github-pr-flow/references/MERGE-READINESS.md)), never by merging, and only when the source worktree is clean. Do not force-push or resolve conflicts by guessing.
 
-If the user started with uncommitted work, follow the [GitHub PR Flow skill](../SKILL.md) safety rules. Do not switch, reset, or stash away changes from the active worktree.
+If the user started with uncommitted work, follow the [GitHub PR Flow skill](../../github-pr-flow/SKILL.md) safety rules. Do not switch, reset, or stash away changes from the active worktree.

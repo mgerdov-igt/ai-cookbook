@@ -7,6 +7,8 @@ skills:
   - windows-screenshot
   - android-screenshot
   - github-pr-flow
+  - pr-split
+  - pr-describe
   - pr-to-main
   - plan-auto-work
   - repository-cleanup

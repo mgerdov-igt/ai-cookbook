@@ -30,11 +30,13 @@
 #                  two such polls at least 30 seconds apart.
 #   17  TIMEOUT    --loop only: nothing to act on yet and PR_WATCH_MAX_SECS (default 540,
 #                  under the usual 10-minute tool limit) elapsed. Call --loop again.
-#   16  PARK       review threads are open at or after the round limit (PR_ROUND_LIMIT bot
-#                  reviews, default 4). Do NOT fix them and do NOT cancel CI: document each as a known issue
-#                  (docs/backlog/<topic>-known-issues.md), push that one doc commit, reply with the link, resolve
-#                  the thread, then merge on green CI after two clean polls. A PR that
-#                  never converges is merged with its findings parked, not held forever.
+#   16  ROUND LIMIT  review threads are open at or after the round limit (PR_ROUND_LIMIT bot
+#                  reviews, default 4). The limit parks only what is NOT High severity. Rate each open thread
+#                  (references/MERGE-READINESS.md, "High severity"): while any thread is High, treat this like
+#                  exit 10: fix them, push once, reply, resolve, loop again, however many rounds it takes. Only
+#                  when no High thread is left: do NOT fix the rest and do NOT cancel CI, document each as a known
+#                  issue (docs/backlog/<topic>-known-issues.md), push that one doc commit, reply with the link,
+#                  resolve, then merge on green CI after two clean polls.
 #   1   error      usage error or a gh/API failure.
 #
 # Other forms:
@@ -167,10 +169,11 @@ poll() {
   threads="$(unresolved_count "$pr")" || { echo "#$pr: cannot read review threads" >&2; return 1; }
   if [ "$threads" -gt 0 ]; then
     rounds="$(review_rounds "$pr")" || { echo "#$pr: cannot read review rounds" >&2; return 1; }
-    # Round limit: after PR_ROUND_LIMIT bot reviews, new findings are not fixed.
-    # They are parked as known issues and the PR merges on green CI.
+    # Round limit: from PR_ROUND_LIMIT bot reviews on, new findings that are not High severity
+    # are parked as known issues and the PR merges on green CI. High-severity findings are never
+    # parked: the caller rates the threads and keeps fixing the High ones (exit 10 treatment).
     if [ "$rounds" -ge "$ROUND_LIMIT" ]; then
-      echo "#$pr threads=$threads round=$rounds/$ROUND_LIMIT -> PARK: round limit reached. Document each open thread as a known issue (docs/backlog), reply with the link, resolve, then merge on green CI. Do not fix more."
+      echo "#$pr threads=$threads round=$rounds/$ROUND_LIMIT -> ROUND LIMIT: rate each open thread High or not. High: fix them anyway, push once, reply, resolve, loop again (no round cap). Not High: document each as a known issue (docs/backlog), reply with the link, resolve, then merge on green CI. Do not fix the non-High ones."
       return 16
     fi
     echo "#$pr threads=$threads round=$rounds/$ROUND_LIMIT -> THREADS: stop waiting on CI, cancel it and resolve the threads now"

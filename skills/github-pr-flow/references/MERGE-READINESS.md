@@ -6,6 +6,7 @@ Scripts below live in `<scripts>` (the repo's `tools/pr-review/` or this skill's
 
 ## 1. Orient and open the review early
 
+- Run `bash <scripts>/pr-preflight.sh` before the first push or PR write. Exit 30 (the repo is not on GitHub, or the remote is on another host) or 31 (`gh` is not signed in to that host) stops the work: say what is missing, write nothing.
 - Read the PR diff and the repo's CI workflow; note the exact lint, test and build commands.
 - Request the review bot **at once**: `gh pr edit <n> --add-reviewer "@copilot"`. It reviews in parallel with CI, so do not wait for it before anything else; `pr-watch.sh` will not report CLEAN until the bot has looked at the current tip (or `PR_BOT_WAIT_SECS`, default 600, has passed).
 - The bot can be active yet invisible in `reviewRequests` (Copilot posts as `copilot-pull-request-reviewer`). Judge it from `gh api repos/<owner>/<repo>/pulls/<n>/reviews`, never from an empty requested-reviewer list.
@@ -37,7 +38,7 @@ It checks, in order: unresolved review threads, branch state (a BEHIND branch is
 | 13 | CI failed on the tip | read the failing log, fix, push |
 | 14/15 | still waiting | (the loop keeps waiting) |
 | 17 | 9 minutes passed, nothing to act on | call the loop again |
-| 16 | PARK: round limit reached, threads open | see below |
+| 16 | ROUND LIMIT: fix the High threads, park the rest | see below |
 | 0 | CLEAN (one poll) | `pr-merge.sh` |
 
 ### Handling threads (exit 10)
@@ -50,11 +51,29 @@ It checks, in order: unresolved review threads, branch state (a BEHIND branch is
 
 Cancel superseded CI before the push (`pr-watch.sh --cancel-ci <n>`; the loop already does it on exit 10). CI restarts by itself; never cancel the review bot's own run.
 
-### Round limit: park, do not chase (exit 16)
+### Round limit: High threads are never parked (exit 16)
 
-A round is one submitted review by the bot; `pr-watch.sh` prints `round=N/4` (`PR_ROUND_LIMIT` changes it). Reviews 1 to 3 are fixed. From the 4th, with threads open: do not fix, do not start another round, do not cancel CI.
+A round is one submitted review by the bot; `pr-watch.sh` prints `round=N/4` (`PR_ROUND_LIMIT` changes it). Reviews 1 to 3 are fixed.
 
-For each open thread: add an entry to `docs/backlog/<topic>-known-issues.md` (thread link, file, finding, failure scenario, severity, suggested fix). Push that one documentation commit. Reply with the link and resolve. List the parked items in the PR description under "Known issues (parked after N review rounds)", marking any that touch money, security or data. Then `pr-watch.sh --loop` and merge.
+From the Nth bot review (default 4) with threads open, run `pr-threads.sh <n> --text` and rate every open thread High or not High (next section).
+
+- **(a) Any High thread open: the limit does not apply.** Fix all the High threads (and the cheap others), validate locally, push once, reply with evidence, resolve, and loop again, for as many rounds as it takes, until a bot review of the tip leaves no unresolved High thread. A later round that raises a new High thread puts you back here.
+- **(b) Only lower-severity threads open: park, do not chase.** Do not fix them, do not start another round, do not cancel CI. For each thread add an entry to `docs/backlog/<topic>-known-issues.md` (thread link, file, finding, failure scenario, severity, suggested fix); push that one documentation commit; reply with the link and resolve; list the parked items in the PR description under "Known issues (parked after N review rounds)"; then loop and merge.
+
+### High severity
+
+This is the only thing that overrides the round limit, and the one definition every PR skill uses (pr-to-main and jira-to-pr link here). A thread is High when, as written, it can:
+
+1. produce a wrong or lost business record (a transaction, payment, balance, ledger or audit entry), or let money or value go unrecorded;
+2. corrupt or lose stored data, or break an upgrade or restart;
+3. open a security hole or bypass a permission check;
+4. crash or hang the application or a core user flow, or leave a state the user cannot leave (a stuck screen, a blocked sign-off);
+5. break a protected contract, or ship behaviour that contradicts a settled decision in the plan or docs;
+6. or the reviewer itself labels it High, Critical or Blocker.
+
+Style, naming, docs wording, test-only gaps, performance without a user-visible effect and speculative "could" findings with no concrete failure scenario are not High. When unsure, re-read the thread's failure scenario against the code: if you can state a concrete input that leads to one of the six outcomes, it is High. Record the High / not High rating of each thread in the reply you post.
+
+A repo names its own examples (its records, flows and contracts) in the file its `.ai-sdlc.json` key `highSeverityExamples` points to; read it when present. The examples add detail, never a seventh category.
 
 ## 4. Merge
 
