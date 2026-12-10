@@ -120,7 +120,7 @@ out=$(run "$tip"); rc=$?; expect_exit "a commit id works instead of a PR number 
 # 10. --push with a lease: moves origin/develop; a second pusher in between makes it refuse
 new_repo c10 1; echo MERGED > "$root/state"
 out=$(run 9 --push); rc=$?; expect_exit "--push syncs the remote too (exit 0)" 0 $rc "$out"
-[ "$(git -C "$R" rev-parse HEAD)" = "$(git -C "$O" rev-parse develop)" ] && ok "  ...origin/develop == local develop" || bad "  ...remote differs"
+[ "$(git -C "$R" rev-parse HEAD)" = "$(git --git-dir="$O" rev-parse develop)" ] && ok "  ...origin/develop == local develop" || bad "  ...remote differs"
 
 # 11. the default branch itself is never rewritten
 new_repo c11 0; echo MERGED > "$root/state"; git -C "$R" checkout -q main
@@ -147,9 +147,9 @@ out=$(run 9); rc=$?; expect_exit "a PR matched only in part is refused (exit 5)"
 # 15. a local sync (not pushed) followed by a run with --push: the push still happens
 new_repo c15 1; echo MERGED > "$root/state"
 run 9 >/dev/null 2>&1                                   # local sync only
-[ "$(git -C "$R" rev-parse HEAD)" != "$(git -C "$O" rev-parse develop)" ] && ok "after a local-only sync the remote still has the old commits" || bad "the remote was already updated"
+[ "$(git -C "$R" rev-parse HEAD)" != "$(git --git-dir="$O" rev-parse develop)" ] && ok "after a local-only sync the remote still has the old commits" || bad "the remote was already updated"
 out=$(run 9 --push); rc=$?; expect_exit "a second run with --push pushes the earlier local sync (exit 0)" 0 $rc "$out"
-[ "$(git -C "$R" rev-parse HEAD)" = "$(git -C "$O" rev-parse develop)" ] && ok "  ...origin/develop == local develop" || bad "  ...the remote was not updated"
+[ "$(git -C "$R" rev-parse HEAD)" = "$(git --git-dir="$O" rev-parse develop)" ] && ok "  ...origin/develop == local develop" || bad "  ...the remote was not updated"
 
 # 16. a teammate's commit is STILL refused after our own earlier local sync
 new_repo c16 1; echo MERGED > "$root/state"
@@ -158,7 +158,7 @@ other="$root/c16-other"; git clone -q "$O" "$other"; (cd "$other" && git_ checko
 git -C "$R" fetch -q; before=$(git -C "$R" rev-parse HEAD)
 out=$(run 9 --push); rc=$?; expect_exit "a teammate's commit is refused even after our own earlier sync (exit 3)" 3 $rc "$out"
 [ "$(git -C "$R" rev-parse HEAD)" = "$before" ] && ok "  ...nothing moved" || bad "  ...it moved"
-[ "$(git -C "$O" log -1 --format=%s develop)" = "someone else" ] && ok "  ...and the teammate's commit is still on the remote" || bad "  ...the teammate's commit was ERASED"
+[ "$(git --git-dir="$O" log -1 --format=%s develop)" = "someone else" ] && ok "  ...and the teammate's commit is still on the remote" || bad "  ...the teammate's commit was ERASED"
 
 echo
 echo "$passes passed, $fails failed"
