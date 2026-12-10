@@ -4,6 +4,7 @@ version: 1
 # skills: every skill TauShell offers from this repo. Only listed skills are exposed,
 # so add a line here when you add a folder under skills/. Listed in AI SDLC stage order
 # (each SKILL.md's metadata.sdlc-stage); `Test-DocsLinks.ps1 -CheckSuite` checks it.
+# TauShell shows one menu group per stage, in this order; no `groups:` map is needed.
 skills:
   # plan
   - plan-only
@@ -36,63 +37,83 @@ skills:
   - app-screenshot
   - plain-language
   - copilot-quota-forecast
-# presets: prompt presets shown in TauShell; same fields as TauShell presets.yaml.
+# presets: prompt presets shown in TauShell; same fields as TauShell prompts.yaml.
 # `skill` hides a preset unless that skill is available to the session.
 # Text stays on one line because a newline would submit the prompt early.
 # Template presets keep <placeholders> and submit: false so you fill them in first.
 presets:
   - name: Ship to main
+    description: Open a PR for pending work and drive it toward merge on main.
     text: Use the pr-to-main skill to ship all pending changes
     skill: pr-to-main
     submit: true
   - name: PR readiness
+    description: Check CI and review status to find what is blocking the PR.
     text: Use the github-pr-flow skill to check this PR for merge readiness
     skill: github-pr-flow
     submit: true
   - name: Screenshot app
+    description: Capture a Windows app window or an Android screen.
     text: Use the app-screenshot skill to capture the app window
     skill: app-screenshot
     submit: false
   - name: Cleanup proposal
+    description: Identify safe repository cleanup options without changing files.
     text: Use the repository-cleanup skill to propose a safe cleanup pass
     skill: repository-cleanup
     submit: true
   - name: Plain language
+    description: Restate the last response in simpler words without changing its meaning.
     text: Use the plain-language skill to restate your last reply in plain words
     skill: plain-language
     submit: true
   - name: Docs sync audit
+    description: Find places where the docs no longer match the code or commands.
     text: Use the docs-sync-audit skill to check this repository's docs for drift
     skill: docs-sync-audit
     submit: true
   - name: Commit changes
+    description: Review and commit selected changes with a Conventional Commit message.
     text: Use the git-commit skill to commit my changes with a conventional message
     skill: git-commit
     submit: false
   - name: Plan only
+    description: Define the scope and verification steps without implementing the change.
     text: "Use the plan-only skill to plan: <topic>"
     skill: plan-only
     submit: false
   - name: Plan critique
+    description: Find the most serious gaps in a finished plan before approving it.
     text: Use the plan-critique skill to find the gaps in the plan before I approve it
     skill: plan-critique
     submit: true
   - name: Pre-push check
+    description: Self-review, analyze and test the changes before a push.
     text: Use the pre-push skill to check my changes before I push
     skill: pre-push
     submit: true
   - name: Template - Bug investigation
+    group: Templates
+    description: Ask for the root cause and smallest safe fix, based on evidence.
     text: "Goal: Find the root cause of <bug>. Context: <relevant files, logs, recent changes>. Do not: Change unrelated files or guess without evidence. Done when: You can explain the cause and propose the smallest safe fix"
     submit: false
   - name: Template - Feature implementation
+    group: Templates
+    description: Specify the feature, boundaries, and checks for implementation.
     text: "Goal: Implement <feature>. Context: <files, stack, constraints>. Do not: Change public behavior outside this feature. Done when: Code is updated, tests pass, and changed files are summarized"
     submit: false
   - name: Template - Refactor with safety checks
+    group: Templates
+    description: Define a refactor and how to prove behavior stays the same.
     text: "Goal: Refactor <area> for <reason>. Context: <files, architecture notes, tests>. Do not: Change external behavior or delete files without a dry run. Done when: The diff is reviewable, behavior is preserved, and verification steps are listed"
     submit: false
   - name: Template - Test generation
+    group: Templates
+    description: Identify behavior to cover without rewriting unrelated production code.
     text: "Goal: Add tests for <module or behavior>. Context: <test framework, current gaps, target files>. Do not: Rewrite production code unless required for testability. Done when: New tests cover the intended behavior and pass locally"
     submit: false
   - name: Template - Incident review
+    group: Templates
+    description: Gather likely causes, missing evidence, and safe next checks.
     text: "Goal: Investigate <incident or symptom>. Context: <logs, timeline, affected services, recent deploys>. Do not: Assume the first suspicious signal is the root cause. Done when: You provide likely causes, confidence level, missing evidence, and safest next checks"
     submit: false
