@@ -1,6 +1,10 @@
 ---
 name: copilot-quota-forecast
 description: Forecast monthly quota burn rate and report risk before reset date. Use when user asks about quota, burn rate, credits remaining, or whether they will run out before month end.
+compatibility: Windows PowerShell; requires the GitHub CLI (gh) signed in to GitHub.
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: util
 ---
 
 # copilot-quota-forecast

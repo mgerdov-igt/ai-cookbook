@@ -12,6 +12,11 @@
   Folder names to skip, in addition to .git, node_modules, .todo, .workspace and __pycache__.
 .PARAMETER CheckSkills
   Also check that each SKILL.md has name and description, that name matches its folder, and that the description is 1024 characters or fewer.
+.PARAMETER CheckSuite
+  Also check the AI SDLC skill suite (a repo with tau-shell.yaml and skills/<name>/SKILL.md): each skill has
+  metadata.suite ai-sdlc and one sdlc-stage (plan, build, verify, ship, govern, jira, util); every skill named in
+  metadata.requires-skills exists and is listed; a skill whose files call `gh pr`/`gh api` says GitHub in its
+  compatibility line; tau-shell.yaml lists every skill folder, only existing ones, in stage order.
 .PARAMETER CheckPowerShell
   Also parse ```powershell code blocks. Placeholders such as <name> cause false positives.
 .PARAMETER Format
@@ -24,6 +29,7 @@ param(
     [string]$Root = '.',
     [string[]]$Exclude = @(),
     [switch]$CheckSkills,
+    [switch]$CheckSuite,
     [switch]$CheckPowerShell,
     [ValidateSet('Text', 'Json')]
     [string]$Format = 'Text'
@@ -161,6 +167,54 @@ if ($CheckSkills) {
         }
         if ($name -ne $skill.Directory.Name) {
             Add-Finding $skill.FullName 1 'skill-name' "Name '$name' does not match folder '$($skill.Directory.Name)'"
+        }
+    }
+}
+
+if ($CheckSuite) {
+    $stages = @('plan', 'build', 'verify', 'ship', 'govern', 'jira', 'util')
+    $manifest = Join-Path $rootPath 'tau-shell.yaml'
+    $skillsDir = Join-Path $rootPath 'skills'
+    if (-not (Test-Path -LiteralPath $manifest) -or -not (Test-Path -LiteralPath $skillsDir)) {
+        Add-Finding $rootPath 0 'suite' 'No tau-shell.yaml or skills/ folder at the root'
+    } else {
+        $listed = [System.Collections.Generic.List[string]]::new()
+        $inSkills = $false
+        foreach ($text in [System.IO.File]::ReadLines($manifest)) {
+            if ($text -match '^skills:\s*$') { $inSkills = $true; continue }
+            if ($inSkills -and $text -match '^\S') { break }
+            if ($inSkills -and $text -match '^\s*-\s*([a-z0-9-]+)\s*$') { $listed.Add($Matches[1]) }
+        }
+        $stageOf = @{}
+        $folders = Get-ChildItem -LiteralPath $skillsDir -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') }
+        foreach ($folder in $folders) {
+            $md = Join-Path $folder.FullName 'SKILL.md'
+            $front = if ((Get-Content -LiteralPath $md -Raw) -match '(?s)\A---\r?\n(.*?)\r?\n---') { $Matches[1] } else { '' }
+            if ($front -notmatch '(?m)^\s+suite:\s*ai-sdlc\s*$') { Add-Finding $md 1 'suite-metadata' 'Missing metadata.suite: ai-sdlc' }
+            $stage = if ($front -match '(?m)^\s+sdlc-stage:\s*([a-z]+)\s*$') { $Matches[1] } else { $null }
+            if ($stage -notin $stages) { Add-Finding $md 1 'suite-metadata' "metadata.sdlc-stage must be one of: $($stages -join ', ')" }
+            else { $stageOf[$folder.Name] = $stages.IndexOf($stage) }
+            if ($front -match '(?m)^\s+requires-skills:\s*(.+)$') {
+                foreach ($need in ($Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+                    if (-not (Test-Path -LiteralPath (Join-Path $skillsDir "$need/SKILL.md"))) { Add-Finding $md 1 'suite-requires' "Required skill '$need' is not in skills/" }
+                    elseif ($need -notin $listed) { Add-Finding $md 1 'suite-requires' "Required skill '$need' is not listed in tau-shell.yaml" }
+                }
+            }
+            $callsGitHub = @(Get-ChildItem -LiteralPath $folder.FullName -Recurse -File -Include '*.md', '*.sh', '*.ps1', '*.py' |
+                Where-Object { $_.Name -notlike 'Test-*' -and $_.Name -notlike 'test*' } |
+                Select-String -Pattern '\bgh (pr|api)\b' -List).Count -gt 0
+            if ($callsGitHub -and $front -notmatch '(?m)^compatibility:.*GitHub') {
+                Add-Finding $md 1 'suite-compatibility' 'Calls gh pr/gh api but the compatibility line does not name GitHub'
+            }
+            if ($folder.Name -notin $listed) { Add-Finding $manifest 1 'suite-manifest' "Skill '$($folder.Name)' is not listed in tau-shell.yaml" }
+        }
+        $last = -1
+        foreach ($name in $listed) {
+            if (-not (Test-Path -LiteralPath (Join-Path $skillsDir "$name/SKILL.md"))) { Add-Finding $manifest 1 'suite-manifest' "Listed skill '$name' has no skills/$name/SKILL.md"; continue }
+            if ($stageOf.ContainsKey($name)) {
+                if ($stageOf[$name] -lt $last) { Add-Finding $manifest 1 'suite-order' "'$name' ($($stages[$stageOf[$name]])) is listed after a later stage; list skills in stage order: $($stages -join ', ')" }
+                $last = [Math]::Max($last, $stageOf[$name])
+            }
         }
     }
 }

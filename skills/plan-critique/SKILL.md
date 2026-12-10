@@ -1,6 +1,9 @@
 ---
 name: plan-critique
 description: "Attack a finished plan before you approve it: act as a senior software architect, find the 5 most serious gaps (edge cases, errors and recovery, concurrency, security, done criteria nobody can check), give a fix for each, and update the plan. Use for \"critique this plan\", \"try to break this plan\", \"plan critique\", \"/plan-critique\", or when plan-only offers it before approval. Changes only the plan. Not for code review (use pre-push)."
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: plan
 ---
 
 # Plan critique

@@ -1,6 +1,9 @@
 ---
 name: plain-language
 description: Restate a dense, jargon-heavy AI reply in plain words, using Simplified Technical English (ASD-STE100) rules. Facts, paths, commands, and numbers stay exact. Use for "plain-language", "/bro", "wait what", "explain that simply", "I did not follow that", "say that in plain English", or "ELI5 your last answer".
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: util
 ---
 
 # Plain Language

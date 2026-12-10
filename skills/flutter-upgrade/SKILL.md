@@ -1,6 +1,9 @@
 ---
 name: flutter-upgrade
 description: Plan or execute a safe Flutter SDK, Dart SDK floor, or Dart pub dependency upgrade. Use for incremental SDK hops, dependency campaigns, or upgrade verification. Requires the target repository's instructions, package manager, and CI rules.
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: build
 ---
 
 # Flutter and Dart Upgrade

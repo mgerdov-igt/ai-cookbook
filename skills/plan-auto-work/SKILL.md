@@ -1,6 +1,9 @@
 ---
 name: plan-auto-work
 description: Implement an already-approved plan end to end, autonomously, with verified work and a short final summary. Use for "plan-auto-work", "implement the plan", "go build it", "do it autonomously", or "run the plan end to end". Accepts a plan path and optional scope hint, or the plan most recently approved in the conversation.
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: build
 ---
 
 # Plan Auto-Work

@@ -2,6 +2,10 @@
 name: git-commit
 description: Make a Git commit, or split changes into several commits, with a Conventional Commits message written from the diff. Use for "commit this", "/commit", "make a conventional commit", "split these changes into commits", or "commit my changes". Stages only related files, checks for secrets, and never pushes, opens a PR, or rewrites history. Do not use when the user wants only a message, not a commit.
 license: MIT
+compatibility: Requires git.
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: ship
 ---
 
 # Git Commit

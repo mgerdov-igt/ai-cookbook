@@ -1,6 +1,9 @@
 ---
 name: triage
 description: Diagnose a build, test or device failure from supplied logs and notes. Rank hypotheses with evidence and propose a safe reproduction before suggesting a fix. Read-only.
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: verify
 ---
 
 # Triage a failure

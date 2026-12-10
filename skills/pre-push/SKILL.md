@@ -1,6 +1,10 @@
 ---
 name: pre-push
 description: "Check work before it is pushed or a PR is opened. Scan the branch for secrets, conflict markers and leftovers, read the diff as a strict reviewer, run the analyzer and the tests CI will run, compare unexpected failures with the default branch, rebuild before any smoke test, and list what is uncommitted. Use for \"pre-push\", \"check before I push\", \"is this ready\", or before opening a PR. Never commits, pushes or opens a PR. Not for reviewing someone else's PR (use github-pr-flow)."
+compatibility: Requires git and Python 3.8+; the repo's own build and test tools.
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: verify
 ---
 
 # Pre-push
@@ -25,7 +29,7 @@ Git and Python 3.8+ (`python3`; on Windows `python` or `py -3`). The repo's own 
 
 ## First: the repo's own checks win
 
-Read the repo's `AGENTS.md`, `CONTRIBUTING`, CI workflow and test docs. Look for a `## Pre-push checks` section. If it exists, use its commands and rules instead of the defaults below. If it does not, discover the commands and say which you used. See [Project checks](references/PROJECT-CHECKS.md) for the section to add, and how to discover commands.
+Read the repo's `AGENTS.md`, `CONTRIBUTING`, CI workflow and test docs. If the repo has `.ai-sdlc.json`, its `prePushChecks` key names a file with the checks and `smokeTest` a file with the smoke-test routine: use them (show any command before running it). Otherwise look for a `## Pre-push checks` section. If either exists, use its commands and rules instead of the defaults below. If neither does, discover the commands and say which you used. See [Project checks](references/PROJECT-CHECKS.md) for the section to add, and how to discover commands.
 
 ## Rules
 
