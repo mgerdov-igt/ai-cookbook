@@ -1,2 +1,3 @@
 .todo/
-courses/ai-software-engineering/.course-progress/
+courses/ai-software-engineering/.course-progress/__pycache__/
+*.pyc
