@@ -2,7 +2,7 @@
 
 A reference layout for AI-friendly project knowledge. It is a preference, not a required standard.
 
-Apply the [governance contract](GOVERNANCE-CONTRACT.md). Reading this file does not authorize creating folders, moving files, or editing docs. Assess the current layout read-only. Migrate only under an approved plan, normally through [docs reconcile](DOCS-02-RECONCILE.md).
+Apply the [governance contract](../../repository-governance/references/GOVERNANCE-CONTRACT.md). Reading this file does not authorize creating folders, moving files, or editing docs. Assess the current layout read-only. Migrate only under an approved plan, normally through [docs reconcile](DOCS-02-RECONCILE.md).
 
 Classify by content, declared lifecycle, and authority. Folder names are hints, not proof. Keeping knowledge matters more than matching folders.
 

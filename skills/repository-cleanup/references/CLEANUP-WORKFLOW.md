@@ -6,10 +6,12 @@ Use this workflow after the skill's first-pass approval gate. Keep the work with
 
 Classify the request as one or more of:
 
-- Code-quality cleanup or refactor
 - Git index hygiene
 - Disk cleanup of generated or ignored artifacts
-- Documentation or tooling cleanup
+- Leftover worktrees and branches from agentic or worktree-per-PR work (section 4A)
+- Documentation or tooling clutter (stray files, not content)
+
+Code changes (refactors, dead code, duplication, simplification) are not this workflow: send them to [repository-governance](../../repository-governance/SKILL.md) (code-01 audit, then code-02 for the approved findings). Documentation content (stale, duplicate or conflicting knowledge) goes to [docs-governance](../../docs-governance/SKILL.md).
 
 Inspect the current Git status before planning. Identify user changes and leave them untouched. Read the nearest project instructions, package/module ownership rules, protected-file guidance, and CI/test definitions. For disk cleanup, inspect ignored and untracked files as well as tracked files; ignored does not mean disposable.
 
@@ -35,17 +37,13 @@ Use risk tiers to choose the verification depth:
 
 If the repository defines its own risk categories, use those instead.
 
-## 3. Make Small, Behavior-Preserving Changes
+## 3. Make Small, Reversible Changes
 
-Prefer small reviewable slices. Fix the underlying cause instead of suppressing a warning or moving complexity elsewhere. Preserve public APIs and observable behavior unless the confirmed request says otherwise.
+Prefer small reviewable slices: one group of artifacts at a time, previewed before it is removed. Fix the underlying cause (a missing ignore rule, a tool that leaks temp folders) instead of only deleting its output, and say so in the report.
 
-For code cleanup:
-
-1. Remove only references proven unused across static and dynamic use sites.
-2. Extract shared logic only after its ownership and stable boundary are clear.
-3. Keep project-specific behavior in the project's declared source of truth, such as configuration or data, when its architecture requires that.
-4. Validate each meaningful slice before continuing. If a check exposes a local defect, repair that slice and rerun the same check.
-5. Record unrelated bugs or larger design ideas separately; do not expand scope without approval.
+1. Remove only paths proven unused and reproducible (rebuilt by a documented command) or proven duplicated elsewhere.
+2. Validate after each group: the repo's build and tests still run, and nothing the user created is gone.
+3. Record unrelated bugs or code-cleanup ideas separately for repository-governance; do not expand scope without approval.
 
 ## 4. Clean Git and Disk Artifacts Safely
 

@@ -1,7 +1,10 @@
 ---
 name: docs-sync-audit
-description: Read-only audit of whether documentation still matches the code, commands, configuration, and links it describes. Use for "are the docs stale", "docs drift", "check docs after this change or PR", "audit README and setup guides", "find broken links or wrong commands in the docs", or before a release. Compares what docs claim with what the source does. Not a code review, and not a docs structure cleanup (use repository-governance for that).
+description: Read-only audit of whether documentation still matches the code, commands, configuration, and links it describes. Use for "are the docs stale", "docs drift", "check docs after this change or PR", "audit README and setup guides", "find broken links or wrong commands in the docs", or before a release. Compares what docs claim with what the source does. Not a code review, and not deciding which docs to keep, merge or archive (use docs-governance for that).
 license: MIT
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: govern
 ---
 
 # Docs Sync Audit
@@ -19,7 +22,7 @@ Adapted from [`docs-sync-audit`](https://github.com/github/awesome-copilot/tree/
 
 ## When not to use
 
-- Deciding which documents to keep, merge, or archive: use [repository-governance](../repository-governance/SKILL.md) (docs-01).
+- Deciding which documents to keep, merge, or archive: use [docs-governance](../docs-governance/SKILL.md) (docs-01, which calls this skill for drift).
 - Reviewing code quality: use a code review.
 - Writing new docs from scratch.
 
@@ -113,5 +116,5 @@ Only when the user asks:
 
 ## Related
 
-- [repository-governance](../repository-governance/SKILL.md): decides what to keep, merge, or archive once drift is known.
+- [docs-governance](../docs-governance/SKILL.md): decides what to keep, merge, or archive once drift is known.
 - [Writing a portable skill](../../knowledge/WRITING-SKILLS.md)

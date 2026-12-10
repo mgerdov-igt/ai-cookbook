@@ -1,11 +1,14 @@
 ---
 name: repository-cleanup
-description: Plan and perform a behavior-preserving repository cleanup, refactor, or disk-hygiene pass. Use when asked to remove clutter, simplify code, or clean generated files. Requires the target repository's instructions and verification commands.
+description: Plan and perform a safe repository hygiene pass - Git index hygiene, generated and ignored artifacts, disk space, and the worktrees and branches that agentic work leaves behind - proven before anything is removed. Use for "clean up the repo", "remove leftover worktrees", "free disk space", "delete merged branches", "clean generated files". Not for refactoring or removing dead code (use repository-governance) or for stale documentation (use docs-governance).
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: govern
 ---
 
 # Repository Cleanup
 
-Use this skill for scoped code cleanup, refactoring, Git hygiene, or removal of generated artifacts. It is project-neutral: discover the target repo's contracts, instructions, and commands instead of assuming a framework or directory layout.
+Use this skill for Git hygiene, generated artifacts, disk cleanup, and leftover worktrees and branches. It is project-neutral: discover the target repo's contracts, instructions, and commands instead of assuming a framework or directory layout. Code changes go to [repository-governance](../repository-governance/SKILL.md); documentation content goes to [docs-governance](../docs-governance/SKILL.md).
 
 ## First Pass
 

@@ -2,9 +2,9 @@
 
 Apply approved findings from the [docs audit](DOCS-01-AUDIT.md). The audit finds; this workflow cleans up while keeping knowledge.
 
-Apply the [governance contract](GOVERNANCE-CONTRACT.md), especially approval, the finding format, freshness and debt reporting, truth promotion, and AI context rules. Inputs are the audit report, the selected `DOC-*` IDs, the approval limits, and the current docs. A recommendation is not permission.
+Apply the [governance contract](../../repository-governance/references/GOVERNANCE-CONTRACT.md), especially approval, the finding format, freshness and debt reporting, truth promotion, and AI context rules. Inputs are the audit report, the selected `DOC-*` IDs, the approval limits, and the current docs. A recommendation is not permission.
 
-This workflow handles audit-driven cleanup. After code changes, use [architecture docs sync](CODE-03-ARCHITECTURE-DOCS-SYNC.md) instead. Never change code to make docs match.
+This workflow handles audit-driven cleanup. After code changes, use [architecture docs sync](../../repository-governance/references/CODE-03-ARCHITECTURE-DOCS-SYNC.md) instead. Never change code to make docs match.
 
 ## Check before changing
 

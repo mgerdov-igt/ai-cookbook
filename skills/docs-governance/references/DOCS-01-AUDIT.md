@@ -2,7 +2,7 @@
 
 Read-only documentation audit. Find what is authoritative, accurate, obsolete, duplicated, missing, or needs a human decision. Keep truth and unique knowledge, not every document.
 
-Apply the [governance contract](GOVERNANCE-CONTRACT.md): exclusions, authority, trust labels, freshness and debt scoring, confidence, and the `DOC-*` finding format. The audit recommends KEEP, UPDATE, MERGE, CONVERT, ARCHIVE, DELETE, or ESCALATE. It performs none of them. Return the report without writing to the repository unless the user asks you to save it.
+Apply the [governance contract](../../repository-governance/references/GOVERNANCE-CONTRACT.md): exclusions, authority, trust labels, freshness and debt scoring, confidence, and the `DOC-*` finding format. The audit recommends KEEP, UPDATE, MERGE, CONVERT, ARCHIVE, DELETE, or ESCALATE. It performs none of them. Return the report without writing to the repository unless the user asks you to save it.
 
 ## Inputs and inventory
 

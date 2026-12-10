@@ -1,6 +1,6 @@
 # code-03: Architecture Docs Sync
 
-Keep architecture and engineering knowledge in line with verified code changes. This workflow follows [refactoring](CODE-02-REFACTORING.md) or any other verified code change. It is not a general documentation cleanup or reorganization; for that, use the [docs audit](DOCS-01-AUDIT.md) and [docs reconcile](DOCS-02-RECONCILE.md) workflows.
+Keep architecture and engineering knowledge in line with verified code changes. This workflow follows [refactoring](CODE-02-REFACTORING.md) or any other verified code change. It is not a general documentation cleanup or reorganization; for that, use the [docs audit](../../docs-governance/references/DOCS-01-AUDIT.md) and [docs reconcile](../../docs-governance/references/DOCS-02-RECONCILE.md) workflows.
 
 Apply the [governance contract](GOVERNANCE-CONTRACT.md): authority, evidence, approval, truth promotion, AI context, and knowledge preservation.
 
@@ -33,7 +33,7 @@ A plan does not become an accepted ADR by moving. Do not invent rationale or cla
 3. Keep requirements separate from implementation status. If code and approved scope disagree, escalate; do not quietly change the scope to match the code.
 4. Keep rationale, tradeoffs, lessons, rejected alternatives, and constraints before replacing text.
 5. Update the existing agent context file instead of creating a competing summary. If a new one is authorized, use the contract's one-page template.
-6. Use the [docs structure](DOCS-00-STRUCTURE.md) reference only when it helps. Do not force a migration or create empty folders, ADRs, or context files to match it.
+6. Use the [docs structure](../../docs-governance/references/DOCS-00-STRUCTURE.md) reference only when it helps. Do not force a migration or create empty folders, ADRs, or context files to match it.
 
 ## Validate and report
 
