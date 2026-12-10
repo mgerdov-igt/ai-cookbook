@@ -1,6 +1,6 @@
 ---
 name: jira-flow
-description: Read and update Jira Server/Data Center issues from an agent with a generic, config-driven, stdlib-only CLI (jira.py). Compact issue digests (fields, links, comments, attachments with big logs reduced), status walks along a configured workflow path with required screen fields, edited-in-place bot comments, PR remote links, and a pending-replies inbox. Writes are dry runs unless --yes. Use for "read this Jira", "what's in VTA-123", "move it to In Development", "comment on the ticket", "which of my issues got answers".
+description: Read and update Jira Server/Data Center issues from an agent with a generic, config-driven, stdlib-only CLI (jira.py). Compact issue digests (fields, links, comments, attachments with big logs reduced), status walks along a configured workflow path with required screen fields, field change history from the changelog (custom fields such as AC included) with a Markdown summary for managers, reviewed batch writes (apply PLAN.json: lost-update guard, verify, log), fix version and sprint moves, edited-in-place bot comments, PR remote links, and a pending-replies inbox. Writes are dry runs unless --yes. Use for "read this Jira", "what's in VTA-123", "move it to In Development", "comment on the ticket", "which stories had their AC changed", "what did we change in Jira", "which of my issues got answers".
 ---
 
 # jira-flow
@@ -16,6 +16,7 @@ One script, `jira.py` (Python 3.8+, standard library only), plus `jira_text.py` 
 3. **Never statuses.** A profile's `never` list (wildcards allowed, for example `Closed*`) is refused by `walk` and by `transition` unless `--allow-never` is given with the user's explicit OK. For a terminal status after the normal path, `walk KEY --to "Done" --allow-never` follows the configured path and then attempts that one final live transition; it does not unban other statuses or transition names.
 4. **Token.** From `JIRA_TOKEN`, or the gitignored notes file named in the config (`ai-jira-token: <value>`). Never print it, never paste it into a command line or a comment.
 5. **Text is wiki markup.** Jira Server renders wiki markup, not Markdown. `comment --md`, `upsert-comment` and `md2wiki` convert. Avoid emoji: Jira Server on MySQL utf8 may reject 4-byte characters.
+6. **Batches go through `apply`.** More than one or two edits: build a plan with `draft-plan`, show the `apply` dry run, apply after the user's OK. Do not write inline Python against `jira.py`; if a script is unavoidable, use `jira.open_tool()`, never patch module globals.
 
 ## Token-saving habits
 
@@ -36,6 +37,11 @@ If attachment downloads come back as a login page (SSO or 2FA plugins block toke
 | My open work | `mine [--project P] [--pi V] [--type T] [--status S] [--text W] [--jql J] [--max N]`: loose names allowed ("Terminal App", "PI 3"); it prints what they matched |
 | Move forward along the workflow | `walk KEY --event started\|plan_approved\|fixed\|pr_opened\|merged` or `--to "<status>"` or `--level ready` or `--level done` (config `levels`; `done` is one-way and still needs `--allow-never`); screen fields from `--fields-file f.json` |
 | Move issues between sprints | `sprint KEY... --to "<sprint name>"\|<id>\|backlog [--board ID]` (dry run unless `--yes`) |
+| Set, add or remove a fix version (PI) | `fixversion KEY... --set\|--add\|--remove "PI 4"` (loose names echoed; an issue whose edit screen lacks the field is named and skipped) |
+| Field changes in a window (custom fields too) | `history --jql J --field "Acceptance Criteria" --since 2d [--until T] [--substantive] [--full]` |
+| What I changed, for managers | `history --jql J --by me --comments --md --since <date>` |
+| A reviewed batch of edits, comments, sprints | `draft-plan KEY... --field F --out plan.json`, edit the `to` values, then `apply plan.json` (dry run), then `apply plan.json --yes` |
+| A plain comment, never twice | `comment KEY --text "..." --once` |
 | Explicitly authorized terminal exception | `walk KEY --to "Done" --allow-never [--allow-write] [--yes]` |
 | See what a transition requires | `transitions KEY --fields` (`*` = required) |
 | One edited-in-place bot comment | `upsert-comment KEY --marker questions\|plan\|status --title T --file f.md` |

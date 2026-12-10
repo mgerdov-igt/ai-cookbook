@@ -1,13 +1,16 @@
 """Pure helpers for jira.py: no network, no Jira calls, so they are unit-testable offline.
 
 Markdown -> Jira wiki markup, log reduction, xlsx/zip previews, token lookup, comment
-markers, transition choice and field-value coercion. Python 3.8+, standard library only.
+markers, transition choice, field-value coercion, changelog history and apply-plan checks.
+Python 3.8+, standard library only.
 """
 import csv
+import difflib
 import fnmatch
 import io
 import re
 import zipfile
+from datetime import datetime, timedelta, timezone
 from xml.etree import ElementTree as ET
 
 # --------------------------------------------------------------------------------------
@@ -539,3 +542,195 @@ def zip_listing(data, max_entries=60):
     if len(infos) > max_entries:
         out.append("... %d more entries" % (len(infos) - max_entries))
     return "\n".join(out) + "\n", z
+
+
+# --------------------------------------------------------------------------------------
+# History (changelog) and apply plans
+# --------------------------------------------------------------------------------------
+DEFAULT_PLACEHOLDERS = ("None", "N/A", "-")
+_JIRA_TIME = re.compile(r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?$")
+
+
+def parse_jira_time(s):
+    """Jira's `2026-12-09T20:53:15.451+0100` (or ISO with a colon offset or Z) -> an aware
+    datetime. No offset means the local time zone."""
+    m = _JIRA_TIME.match((s or "").strip())
+    if not m:
+        raise ValueError("not a date/time: %r" % s)
+    day, clock, frac, tz = m.groups()
+    if len(clock) == 5:
+        clock += ":00"
+    dt = datetime.strptime(day + "T" + clock, "%Y-%m-%dT%H:%M:%S")
+    dt = dt.replace(microsecond=int(((frac or ".0")[1:] + "000000")[:6]))
+    if not tz:
+        return dt.astimezone()
+    if tz == "Z":
+        return dt.replace(tzinfo=timezone.utc)
+    sign = -1 if tz[0] == "-" else 1
+    digits = tz[1:].replace(":", "")
+    return dt.replace(tzinfo=timezone(sign * timedelta(hours=int(digits[:2]), minutes=int(digits[2:]))))
+
+
+def parse_when(spec, now):
+    """A window edge: `2d`, `36h`, `90m`, `1w` before `now`, or a date (`2026-12-10`, local
+    midnight) or date/time (`2026-12-10T11:00-04:00`; no offset = local)."""
+    s = (spec or "").strip()
+    m = re.fullmatch(r"(\d+)\s*([mhdw])", s, re.I)
+    if m:
+        n, unit = int(m.group(1)), m.group(2).lower()
+        return now - timedelta(minutes=n * {"m": 1, "h": 60, "d": 1440, "w": 10080}[unit])
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        s += "T00:00"
+    return parse_jira_time(s)
+
+
+def norm_text(s):
+    """Whitespace-normalised text, for comparing comment bodies."""
+    return " ".join((s or "").split())
+
+
+def is_placeholder(value, placeholders=DEFAULT_PLACEHOLDERS):
+    """True for an empty value or one of the placeholder words (`None`, `N/A`, `-`)."""
+    t = (value or "").strip().lower()
+    return not t or any(t == p.strip().lower() for p in placeholders or ())
+
+
+def change_kind(values, placeholders=DEFAULT_PLACEHOLDERS):
+    """How a field changed through a window, from its values in order (first old ... last new):
+    Added, Revised, Cleared, No net change, Added then cleared, or Placeholder (never held real
+    content in the window)."""
+    first, last = values[0], values[-1]
+    had, has = not is_placeholder(first, placeholders), not is_placeholder(last, placeholders)
+    if had and has:
+        same = (first or "").replace("\r", "").strip() == (last or "").replace("\r", "").strip()
+        return "No net change" if same else "Revised"
+    if has:
+        return "Added"
+    if had:
+        return "Cleared"
+    return "Added then cleared" if any(not is_placeholder(v, placeholders) for v in values[1:-1]) else "Placeholder"
+
+
+def field_changes(histories, start, end, field_ids=None, field_names=None, author=None):
+    """Changelog items inside [start, end] -> {field name: {"fieldId", "values", "last", "authors"}}.
+    `values` is the first old value then every new value, oldest first. With no `field_ids` and
+    no `field_names` every field counts; `author` keeps one author's edits only."""
+    ids = {(i or "").lower() for i in field_ids or ()}
+    names = {field_key(n) for n in field_names or ()}
+    out = {}
+    for h in sorted(histories or (), key=lambda h: parse_jira_time(h["created"])):
+        when = parse_jira_time(h["created"])
+        who = (h.get("author") or {}).get("name")
+        if when < start or when > end or (author and who != author):
+            continue
+        for it in h.get("items") or ():
+            fid, name = it.get("fieldId") or "", it.get("field") or it.get("fieldId") or ""
+            if (ids or names) and not (fid.lower() in ids or field_key(name) in names or field_key(fid) in names):
+                continue
+            e = out.setdefault(name, {"fieldId": fid, "values": [it.get("fromString")], "last": when, "authors": []})
+            e["values"].append(it.get("toString"))
+            e["last"] = when
+            if who and who not in e["authors"]:
+                e["authors"].append(who)
+    return out
+
+
+def same_comment(comments, body, author):
+    """The first comment by `author` whose text equals `body` (whitespace-normalised), else None."""
+    want = norm_text(body)
+    return next((c for c in comments or () if (c.get("author") or {}).get("name") == author
+                 and norm_text(c.get("body")) == want), None)
+
+
+def plain_value(v):
+    """A field value reduced for comparison: text with line ends folded (blank = None), numbers
+    as floats, named objects as their name, lists as sorted names."""
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, dict):
+        return plain_value(v.get("name") or v.get("value") or v.get("key"))
+    if isinstance(v, list):
+        return sorted(str(x) for x in (plain_value(i) for i in v) if x is not None)
+    s = str(v).replace("\r\n", "\n").replace("\r", "\n")
+    if not s.strip():
+        return None
+    return float(s) if re.fullmatch(r"\s*-?\d+(\.\d+)?\s*", s) else s
+
+
+def same_value(a, b):
+    return plain_value(a) == plain_value(b)
+
+
+def plan_value(v):
+    """A Jira field value as a plan would write it: names for named objects and lists."""
+    if isinstance(v, dict):
+        return v.get("name") or v.get("value") or v.get("key")
+    if isinstance(v, list):
+        return [plan_value(x) for x in v]
+    return v.replace("\r\n", "\n") if isinstance(v, str) else v
+
+
+PLAN_KEYS = {"key", "set", "comment", "expect", "forceOwner", "sprint", "note"}
+
+
+def validate_plan(plan):
+    """Problems in an `apply` plan, one line each; empty when the plan is fine."""
+    if not isinstance(plan, list):
+        return ["the plan must be a JSON list of operations"]
+    errs, seen = [], set()
+    for i, op in enumerate(plan, 1):
+        where = "operation %d" % i
+        if not isinstance(op, dict):
+            errs.append(where + ": not an object")
+            continue
+        key = op.get("key")
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*-\d+", key):
+            errs.append(where + ": missing or bad key")
+            continue
+        where += " (%s)" % key
+        if key in seen:
+            errs.append(where + ": the key appears twice; merge its operations")
+        seen.add(key)
+        unknown = sorted(set(op) - PLAN_KEYS)
+        if unknown:
+            errs.append(where + ": unknown entries " + ", ".join(unknown))
+        sets = op.get("set", {})
+        if not isinstance(sets, dict):
+            errs.append(where + ": set must be an object")
+            sets = {}
+        for name, v in sets.items():
+            if not isinstance(v, dict) or set(v) != {"from", "to"}:
+                errs.append(where + ': set[%r] must be {"from": <value read from Jira>, "to": <new value>}' % name)
+        if "comment" in op and (not isinstance(op["comment"], str) or not op["comment"].strip()):
+            errs.append(where + ": comment must be non-empty text")
+        exp = op.get("expect", {})
+        if not isinstance(exp, dict) or set(exp) - {"status", "assignee"}:
+            errs.append(where + ": expect may hold only status and assignee")
+        if "forceOwner" in op and not isinstance(op["forceOwner"], bool):
+            errs.append(where + ": forceOwner must be true or false")
+        if "sprint" in op and (not isinstance(op["sprint"], str) or not op["sprint"].strip()):
+            errs.append(where + ': sprint must be a sprint name or "backlog"')
+        if not (sets or op.get("comment") or op.get("sprint")):
+            errs.append(where + ": nothing to do (no set, comment or sprint)")
+    return errs
+
+
+def text_diff(old, new, width=160):
+    """Changed lines only (unified diff, no context), each cut at `width`."""
+    a = (old or "").replace("\r", "").split("\n")
+    b = (new or "").replace("\r", "").split("\n")
+    return [l[:width] for l in difflib.unified_diff(a, b, "before", "after", lineterm="", n=0)
+            if not l.startswith(("---", "+++", "@@"))]
+
+
+def md_table(header, rows):
+    """A Markdown table; pipes and line breaks in cells are escaped."""
+    def cell(c):
+        return str(c if c is not None else "").replace("|", "\\|").replace("\r", "").replace("\n", " ")
+    out = ["| " + " | ".join(cell(h) for h in header) + " |", "|" + "|".join("---" for _ in header) + "|"]
+    out += ["| " + " | ".join(cell(c) for c in r) + " |" for r in rows]
+    return "\n".join(out)

@@ -314,5 +314,83 @@ class Office(unittest.TestCase):
         self.assertFalse(jt.is_text_name("credit device.png"))
 
 
+class History(unittest.TestCase):
+    def test_jira_times(self):
+        a = jt.parse_jira_time("2026-12-09T20:53:15.451+0100")
+        b = jt.parse_jira_time("2026-12-09T15:53:15.451-04:00")
+        self.assertEqual(a, b)
+        self.assertEqual(jt.parse_jira_time("2026-12-09T19:53:15Z"), a.replace(microsecond=0))
+        with self.assertRaises(ValueError):
+            jt.parse_jira_time("yesterday")
+
+    def test_window_edges(self):
+        now = jt.parse_jira_time("2026-12-10T10:50:00-04:00")
+        self.assertEqual(jt.parse_when("2d", now), jt.parse_jira_time("2026-12-08T10:50:00-04:00"))
+        self.assertEqual(jt.parse_when("90m", now), jt.parse_jira_time("2026-12-10T09:20:00-04:00"))
+        self.assertEqual(jt.parse_when("2026-12-10T11:00-04:00", now).hour, 11)
+
+    def test_change_kinds(self):
+        self.assertEqual(jt.change_kind([None, "Given x"]), "Added")
+        self.assertEqual(jt.change_kind(["Given x", "Given y"]), "Revised")
+        self.assertEqual(jt.change_kind(["Given x", "None"]), "Cleared")
+        self.assertEqual(jt.change_kind([None, "None"]), "Placeholder")
+        self.assertEqual(jt.change_kind([None, "Given x", "Given y", "None"]), "Added then cleared")
+        self.assertEqual(jt.change_kind(["a\r\nb", "x", "a\nb"]), "No net change")
+        self.assertEqual(jt.change_kind([None, "TBD"], ["TBD"]), "Placeholder")
+
+    def test_field_changes_window_author_and_field(self):
+        start = jt.parse_jira_time("2026-12-08T10:50-04:00")
+        end = jt.parse_jira_time("2026-12-10T10:50-04:00")
+
+        def h(when, who, *items):
+            return {"created": when, "author": {"name": who}, "items": list(items)}
+
+        ac = {"field": "Acceptance Criteria", "fieldId": "customfield_1", "fromString": None, "toString": "Given a"}
+        hs = [h("2026-12-08T10:00:00.000-0400", "BA", dict(ac, toString="too early")),
+              h("2026-12-09T15:53:15.451+0100", "BA", ac, {"field": "status", "fieldId": "status",
+                                                           "fromString": "Opened", "toString": "Assigned"}),
+              h("2026-12-10T06:00:00.000-0400", "ME", dict(ac, fromString="Given a", toString="Given b"))]
+        got = jt.field_changes(hs, start, end, ["customfield_1"])
+        self.assertEqual(list(got), ["Acceptance Criteria"])
+        self.assertEqual(got["Acceptance Criteria"]["values"], [None, "Given a", "Given b"])
+        self.assertEqual(got["Acceptance Criteria"]["authors"], ["BA", "ME"])
+        self.assertEqual(sorted(jt.field_changes(hs, start, end)), ["Acceptance Criteria", "status"])
+        self.assertEqual(jt.field_changes(hs, start, end, None, ["acceptance criteria"], "ME")
+                         ["Acceptance Criteria"]["values"], ["Given a", "Given b"])
+
+    def test_same_comment(self):
+        cs = [{"id": "1", "author": {"name": "OTHER"}, "body": "Gap: x"},
+              {"id": "2", "author": {"name": "ME"}, "body": "Gap:\r\n  x "}]
+        self.assertEqual(jt.same_comment(cs, "Gap: x", "ME")["id"], "2")
+        self.assertIsNone(jt.same_comment(cs, "Gap: y", "ME"))
+
+    def test_values(self):
+        self.assertTrue(jt.same_value("a\r\nb", "a\nb"))
+        self.assertTrue(jt.same_value(5.0, 5))
+        self.assertTrue(jt.same_value([{"name": "PI 4"}], ["PI 4"]))
+        self.assertTrue(jt.same_value("", None))
+        self.assertFalse(jt.same_value("a", "b"))
+        self.assertEqual(jt.plan_value([{"name": "PI 4"}]), ["PI 4"])
+
+    def test_plan_validation(self):
+        ok = [{"key": "VTA-1", "set": {"Story Points": {"from": None, "to": 3}},
+               "expect": {"status": "Opened", "assignee": None}, "comment": "x", "forceOwner": True}]
+        self.assertEqual(jt.validate_plan(ok), [])
+        errs = jt.validate_plan([{"key": "vta-1"}, {"key": "VTA-2", "set": {"F": "v"}}, {"key": "VTA-3"},
+                                 {"key": "VTA-3", "comment": "x", "forceOwner": "yes", "extra": 1}])
+        text = "\n".join(errs)
+        self.assertIn("operation 1: missing or bad key", text)
+        self.assertIn('set[\'F\'] must be {"from"', text)
+        self.assertIn("(VTA-3): nothing to do", text)
+        self.assertIn("appears twice", text)
+        self.assertIn("forceOwner must be true or false", text)
+        self.assertIn("unknown entries extra", text)
+        self.assertEqual(jt.validate_plan({}), ["the plan must be a JSON list of operations"])
+
+    def test_md_table_and_diff(self):
+        self.assertEqual(jt.md_table(["A", "B"], [["x|y", "1\n2"]]), "| A | B |\n|---|---|\n| x\\|y | 1 2 |")
+        self.assertEqual(jt.text_diff("a\nb", "a\nc"), ["-b", "+c"])
+
+
 if __name__ == "__main__":
     unittest.main()

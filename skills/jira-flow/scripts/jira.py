@@ -30,6 +30,23 @@ Read commands (always safe):
     replies <KEY> [--marker questions|plan] human replies after the bot's marked comment;
                                             prints APPROVED for an approval of the plan
     pending [--jql "<jql>"]                 your issues whose questions/plan got replies
+    history [--jql J | --project P] [--field F[,F2]] [--since 2d] [--until T] [--by USER|me]
+            [--comments] [--substantive] [--full] [--md]
+                                            field changes from the changelog inside a window
+                                            (JQL CHANGED cannot see custom fields): per issue the
+                                            change kind (Added, Revised, Cleared, No net change,
+                                            Added then cleared, Placeholder). --since/--until take
+                                            2d, 36h, 90m, 1w, a date or an ISO date/time. --by keeps
+                                            one author's edits; --comments adds that author's
+                                            comments; --substantive hides placeholder-only edits
+                                            (config "placeholders"); --full prints line diffs; --md
+                                            prints a stakeholder table (AC updated, Comment added,
+                                            Status, Other fields). Issues whose changelog came back
+                                            incomplete are listed, never dropped
+    draft-plan <KEY...> [--field F[,F2]] [--out PLAN.json]
+                                            an `apply` plan from a fresh read: expect = current
+                                            status and assignee, set = {"from": current, "to":
+                                            current} per field; edit the "to" values, add comments
     init --project <P> [--sample KEY...] [--out .jira-flow.json] [--force]
                                             discover issue types, statuses, field ids and
                                             transition screens; write a config skeleton
@@ -38,7 +55,9 @@ Offline helpers (no Jira call):
     reduce-log FILE [--window HH:MM-HH:MM] [--max-lines 200]
 Write commands (print a plan and change NOTHING unless --yes is given):
     assign <KEY...> [--to USER]             default: the token's owner; --to none unassigns
-    comment <KEY...> (--text "..." | --file F) [--md]
+    comment <KEY...> (--text "..." | --file F) [--md] [--once]
+                                            --once: skip when your comment with the same text
+                                            (whitespace-normalised) is already there
     upsert-comment <KEY> --marker NAME (--text "..." | --file F) [--title T] [--raw]
                                             edit your comment carrying the marker, else add it;
                                             Markdown is converted unless --raw
@@ -53,13 +72,35 @@ Write commands (print a plan and change NOTHING unless --yes is given):
     --allow-write                            override config read_only for this invocation;
                                              JIRA_FLOW_READ_ONLY=1 remains a hard lock
     set <KEY...> --field <id|name> --value V
+    fixversion <KEY...> (--set | --add | --remove) "<version>"
+                                            loose names ("PI 4" -> "Product Increment 4") are
+                                            echoed; an issue whose edit screen lacks the field is
+                                            named and skipped
     sprint <KEY...> --to "<sprint name>"|<sprint id>|backlog [--board ID]   move issues between sprints (Jira Agile API; --board lists empty sprints too; dry run unless --yes)
-    bulk --jql "<jql>" --do assign|comment|transition|walk|set [that command's flags]
+    bulk --jql "<jql>" --do assign|comment|transition|walk|set|fixversion|sprint [that command's flags]
+    apply PLAN.json                         a reviewed batch: a JSON list of
+                                            {"key", "set": {field: {"from", "to"}}, "comment",
+                                            "sprint", "expect": {"status", "assignee"},
+                                            "forceOwner", "note"}. Dry run shows the diff and a
+                                            block of other people's issues; with --yes it writes,
+                                            re-reads every issue to verify, and appends a result
+                                            log (work_dir/apply-<time>.json) after each issue.
+                                            Skips, with the reason: a field whose current value is
+                                            no longer "from", an issue whose status or assignee is
+                                            not as expected, another person's issue without
+                                            forceOwner, a field not on the edit screen. Unchanged
+                                            fields and comments already posted are skipped, so a
+                                            re-run is the recovery after a partial run.
+                                            Exit 0 = done or nothing to do, 1 = a write or check
+                                            failed, 3 = something was skipped
 
 Safety: every write skips an issue assigned to someone else and prints SKIP. Pass
 --force-owner only when the user has said so. Unassigned issues and your own are allowed.
 Read-only mode (config "read_only": true, or JIRA_FLOW_READ_ONLY=1) ignores --yes and
 refuses any non-GET request.
+
+Scripts: `import jira; t = jira.open_tool(allow_write=False, yes=False)` returns a Tool under
+the same read-only rules as the CLI. Never patch module globals.
 
 Auth: JIRA_TOKEN env var, else a notes file (config token.file, default
 LOCAL-ENVIRONMENT.md in the cwd or repo root) holding `ai-jira-token: <value>` (labels
@@ -74,7 +115,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from glob import escape as glob_escape
 from pathlib import Path
 
@@ -82,7 +123,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import jira_text as jt  # noqa: E402
 
 BOOL_FLAGS = {"yes", "full", "all", "force-owner", "fields", "md", "raw", "resolved", "no-attachments",
-              "force", "allow-never", "allow-write", "no-desc"}
+              "force", "allow-never", "allow-write", "no-desc", "once", "comments", "substantive"}
 DEFAULT_PROFILES = {
     "story": {"issue_types": ["Story", "Enabler Story", "User Story"], "fields": {"ac": "Acceptance Criteria"}},
     "defect": {"issue_types": ["Bug", "Defect", "Defects", "re:^TIR\\b"], "fields": {}},
@@ -342,6 +383,11 @@ class Tool:
         text = read_text_arg(self.f)
         if self.f.get("md"):
             text = jt.md_to_wiki(text)
+        if self.f.get("once"):
+            old = jt.same_comment(self.comments(k), text, self.me())
+            if old:
+                print("SKIP %s: the same comment of yours is already there (id %s)" % (k, old.get("id")))
+                return
         self.plan("%s: comment (%d chars)" % (k, len(text)))
         if self.yes:
             self.j.call("POST", "/issue/%s/comment" % k, {"body": text})
@@ -459,7 +505,57 @@ class Tool:
         if self.yes:
             self.j.call("PUT", "/issue/" + k, {"fields": {fid: val}})
 
-    ACTIONS = ("assign", "comment", "transition", "walk", "set", "sprint")
+    ACTIONS = ("assign", "comment", "transition", "walk", "set", "sprint", "fixversion")
+
+    # -- fix versions, field ids, edit screens -------------------------------------------
+    NOT_ON_SCREEN = ("%s: %s is not on this issue's edit screen; ask a Jira admin to add it, "
+                     "or set it in the browser.")
+
+    def field_id(self, name):
+        """Field id for a name or id, also when the name differs only in a `/s` ("Fix Version")."""
+        fid = self.j.fid(name)
+        if fid:
+            return fid
+        return next((f["id"] for f in self.j.fields() if jt.field_key(f["name"]) == jt.field_key(name)), None)
+
+    def editmeta(self, k):
+        return self.j.call("GET", "/issue/%s/editmeta" % k)["fields"]
+
+    def version_names(self, k):
+        proj = k.rsplit("-", 1)[0]
+        cache = self.__dict__.setdefault("_versions", {})
+        if proj not in cache:
+            cache[proj] = [v["name"] for v in self.j.call("GET", "/project/%s/versions" % proj)]
+        return cache[proj]
+
+    def resolve_version(self, k, wanted):
+        return self._resolve("fix version", wanted, self.version_names(k))
+
+    def do_fixversion(self, k):
+        """fixversion KEY... --set|--add|--remove "<version>" """
+        modes = [m for m in ("set", "add", "remove") if self.f.get(m)]
+        if len(modes) != 1:
+            die('give exactly one of --set "<version>", --add "<version>" or --remove "<version>".')
+        if not self.may_write(k):
+            return
+        mode = modes[0]
+        name = self.resolve_version(k, self.f[mode])
+        if "fixVersions" not in self.editmeta(k):
+            print("SKIP " + self.NOT_ON_SCREEN % (k, "Fix Version/s"))
+            return
+        cur = [v["name"] for v in self.j.call("GET", "/issue/%s?fields=fixVersions" % k)["fields"].get("fixVersions") or []]
+        if mode == "set":
+            new = [name]
+        elif mode == "add":
+            new = cur + ([name] if name not in cur else [])
+        else:
+            new = [v for v in cur if v != name]
+        if new == cur:
+            print("SKIP %s: fix versions already %s" % (k, ", ".join(cur) or "(none)"))
+            return
+        self.plan("%s: fixVersions %s -> %s" % (k, ", ".join(cur) or "(none)", ", ".join(new) or "(none)"))
+        if self.yes:
+            self.j.call("PUT", "/issue/" + k, {"fields": {"fixVersions": [{"name": n} for n in new]}})
 
     def sprint_ids(self):
         """{sprint name: id} for every sprint seen on VTA issues (Jira Agile API, read via the issue field)."""
@@ -875,6 +971,333 @@ class Tool:
             return rel(dst), "could not preview: %s" % e
         return rel(dst), "listed only"
 
+    # -- history -------------------------------------------------------------------------
+    def _scope_jql(self):
+        if self.f.get("jql"):
+            return self.f["jql"]
+        proj = self.f.get("project")
+        if not proj:
+            m = re.search(r'(?i)\bproject\s*=\s*"?([A-Z][A-Z0-9_]+)', (CFG.get("queries") or {}).get("mine", ""))
+            proj = m.group(1) if m else die("give --jql or --project (no project in config queries.mine).")
+        return 'project = "%s"' % proj
+
+    def _field_list(self):
+        names = [n.strip() for n in (self.f.get("field") or "").split(",") if n.strip()]
+        ids = []
+        for n in names:
+            ids.append(self.field_id(n) or die("unknown field %r (see: fields --grep)" % n))
+        return names, ids
+
+    def _window(self):
+        now = datetime.now(timezone.utc)
+        try:
+            start = jt.parse_when(self.f.get("since") or "2d", now)
+            end = jt.parse_when(self.f["until"], now) if self.f.get("until") else now
+        except ValueError as e:
+            die("--since/--until: %s (use 2d, 36h, 90m, 1w, 2026-12-10 or 2026-12-10T11:00-04:00)" % e)
+        if end < start:
+            die("--until is before --since.")
+        return start, end
+
+    def history_rows(self):
+        """[(key, issue fields, {field: change}, {field: kind}, [comments], complete)] for the window."""
+        start, end = self._window()
+        names, ids = self._field_list()
+        by = self.f.get("by")
+        by = self.me() if by == "me" else by
+        ph = CFG.get("placeholders") or jt.DEFAULT_PLACEHOLDERS
+        # JQL dates are read in the Jira user's time zone; a day of margin, then the exact window
+        # is applied to the changelog's own offsets.
+        since = (start - timedelta(days=1)).astimezone(timezone.utc).strftime("%Y/%m/%d %H:%M")
+        issues, _ = self.j.search('(%s) AND updated >= "%s" ORDER BY key' % (self._scope_jql(), since), "summary")
+        rows = []
+        for i in issues:
+            k = i["key"]
+            doc = self.j.call("GET", "/issue/%s?fields=summary,status,fixVersions,comment&expand=changelog" % k)
+            log = doc.get("changelog") or {}
+            hs = log.get("histories") or []
+            complete = not log.get("startAt") and len(hs) >= int(log.get("total", len(hs)))
+            changes = jt.field_changes(hs, start, end, ids or None, names or None, by)
+            kinds = {n: jt.change_kind(c["values"], ph) for n, c in changes.items()}
+            if self.f.get("substantive"):
+                changes = {n: c for n, c in changes.items() if kinds[n] != "Placeholder"}
+            comments = []
+            if self.f.get("comments"):
+                cm = doc["fields"].get("comment") or {}
+                cs = cm.get("comments") or []
+                if len(cs) < int(cm.get("total", len(cs))):
+                    cs = self.comments(k)
+                comments = [c for c in cs if start <= jt.parse_jira_time(c["created"]) <= end
+                            and (not by or (c.get("author") or {}).get("name") == by)]
+            if changes or comments or not complete:
+                rows.append((k, doc["fields"], changes, kinds, comments, complete))
+        return rows, start, end
+
+    def cmd_history(self):
+        rows, start, end = self.history_rows()
+        window = "%s to %s" % (start.astimezone().strftime("%Y-%m-%d %H:%M %z"), end.astimezone().strftime("%Y-%m-%d %H:%M %z"))
+        incomplete = [r[0] for r in rows if not r[5]]
+        if self.f.get("md"):
+            ac_id = self.ac_field()
+            ac_name = jt.field_key(((self.profiles.get("story") or {}).get("fields") or {}).get("ac") or "Acceptance Criteria")
+            table = []
+            for k, f, changes, kinds, comments, _ in rows:
+                ac = next((kinds[n] for n, c in changes.items() if c["fieldId"] == ac_id or jt.field_key(n) == ac_name), "")
+                st = next((c for n, c in changes.items() if jt.field_key(n) == "status"), None)
+                status = "%s -> %s" % (st["values"][0], st["values"][-1]) if st else ""
+                other = "; ".join("%s: %s" % (n, kinds[n]) for n, c in changes.items()
+                                  if c is not st and not (c["fieldId"] == ac_id or jt.field_key(n) == ac_name))
+                com = ""
+                if comments:
+                    com = jt.short_text(comments[-1].get("body"), 120)
+                    if len(comments) > 1:
+                        com = "%d comments; last: %s" % (len(comments), com)
+                table.append([k, f.get("summary", ""), ac, com, status, other])
+            print("Jira changes, %s%s\n" % (window, (" by " + self.f["by"]) if self.f.get("by") else ""))
+            print(jt.md_table(["Jira", "Summary", "AC updated", "Comment added", "Status", "Other fields"], table))
+            print("\n%d issues; AC updated on %d; comments on %d." % (
+                len(table), sum(1 for r in table if r[2]), sum(1 for r in table if r[3])))
+        else:
+            for k, f, changes, kinds, comments, complete in rows:
+                times = [c["last"] for c in changes.values()] + [jt.parse_jira_time(c["created"]) for c in comments]
+                last = max(times).astimezone().strftime("%Y-%m-%d %H:%M %z") if times else "-"
+                authors = sorted({a for c in changes.values() for a in c["authors"]} |
+                                 {(c.get("author") or {}).get("name", "?") for c in comments})
+                what = ["%s: %s" % (n, kinds[n]) for n in changes] + (["comments: %d" % len(comments)] if comments else [])
+                print(" | ".join([k, ", ".join(v["name"] for v in f.get("fixVersions") or []) or "-",
+                                  f["status"]["name"], last, ", ".join(authors) or "-",
+                                  "; ".join(what) or "(history incomplete)", f.get("summary", "")]))
+                if self.f.get("full"):
+                    for n, c in changes.items():
+                        print("    %s:" % n)
+                        for line in jt.text_diff(c["values"][0], c["values"][-1]):
+                            print("      " + line)
+                    for c in comments:
+                        print("    comment %s: %s" % (c["created"][:16], jt.short_text(c.get("body"), 200)))
+            print("-- %d issues, %s" % (len(rows), window))
+        if incomplete:
+            print("INCOMPLETE changelog (Jira returned fewer entries than it holds; check in the browser): " + ", ".join(incomplete))
+
+    # -- apply -----------------------------------------------------------------------------
+    def cmd_draft_plan(self):
+        keys = self.pos or die("Give issue keys.")
+        names, ids = self._field_list()
+        out, others = [], []
+        for k in keys:
+            f = self.j.call("GET", "/issue/%s?fields=%s" % (k, ",".join(["status", "assignee"] + ids)))["fields"]
+            who = (f.get("assignee") or {}).get("name")
+            op = {"key": k, "expect": {"status": f["status"]["name"], "assignee": who}}
+            if names:
+                op["set"] = {n: {"from": jt.plan_value(f.get(fid)), "to": jt.plan_value(f.get(fid))} for n, fid in zip(names, ids)}
+            out.append(op)
+            if who and who != self.me():
+                others.append("%s (%s)" % (k, who))
+        text = json.dumps(out, indent=2, ensure_ascii=False) + "\n"
+        if self.f.get("out"):
+            Path(self.f["out"]).write_text(text, encoding="utf-8")
+            print("wrote %s: %d issues; edit the \"to\" values and add comments, then: apply %s" % (self.f["out"], len(out), self.f["out"]))
+        else:
+            sys.stdout.write(text)
+        if others:
+            print("note: assigned to someone else (apply skips them unless the approved plan sets forceOwner): "
+                  + ", ".join(others), file=sys.stderr)
+
+    @staticmethod
+    def _sprints_of(values):
+        """[(name, state)] from the Sprint field (Jira Server strings or objects)."""
+        out = []
+        for v in values or []:
+            if isinstance(v, dict):
+                out.append((v.get("name", ""), (v.get("state") or "").upper()))
+                continue
+            name, state = re.search(r"name=([^,\]]+)", str(v)), re.search(r"state=([^,\]]+)", str(v))
+            out.append((name.group(1).strip() if name else "", state.group(1).strip().upper() if state else ""))
+        return out
+
+    def _apply_read(self, op):
+        ids = {n: (self.field_id(n) or "") for n in op.get("set", {})}
+        sf = self.field_id("Sprint") if op.get("sprint") else None
+        want = ["status", "assignee"] + [i for i in ids.values() if i] + ([sf] if sf else [])
+        f = self.j.call("GET", "/issue/%s?fields=%s" % (op["key"], ",".join(want)))["fields"]
+        return {"fields": f, "ids": ids, "sprintField": sf, "assignee": (f.get("assignee") or {}).get("name"),
+                "status": (f.get("status") or {}).get("name")}
+
+    def _apply_one(self, op, st, me):
+        k, f = op["key"], st["fields"]
+        res = {"key": k, "result": "unchanged", "reasons": [], "changed": []}
+
+        def skip(reason):
+            res["reasons"].append(reason)
+            print("SKIP %s: %s" % (k, reason))
+
+        owner = st["assignee"]
+        if owner and owner != me and not op.get("forceOwner"):
+            skip("assigned to %s; add \"forceOwner\": true to the plan once that is approved" % owner)
+            res["result"] = "skipped"
+            return res
+        exp = op.get("expect") or {}
+        if "status" in exp and jt._norm(exp["status"]) != jt._norm(st["status"]):
+            skip("status is now %r, the plan expected %r" % (st["status"], exp["status"]))
+        if "assignee" in exp and (exp["assignee"] or None) != (owner or None):
+            skip("assignee is now %r, the plan expected %r" % (owner, exp["assignee"]))
+        if res["reasons"]:
+            res["result"] = "skipped"
+            return res
+        payload, meta = {}, None
+        for name, ch in (op.get("set") or {}).items():
+            fid = st["ids"].get(name)
+            if not fid:
+                skip("unknown field %r" % name)
+                continue
+            cur = f.get(fid)
+            if jt.same_value(cur, ch["to"]):
+                continue
+            if not jt.same_value(cur, ch["from"]):
+                skip("%s changed in Jira since the plan was made; re-read it and rebuild the plan" % name)
+                continue
+            meta = meta if meta is not None else self.editmeta(k)
+            if fid not in meta:
+                skip(self.NOT_ON_SCREEN.split(": ", 1)[1] % (name,))
+                continue
+            to = ch["to"]
+            if fid == "fixVersions":
+                names = to if isinstance(to, list) else [to] if to else []
+                value = [{"name": self.resolve_version(k, n)} for n in names]
+            elif to is None:
+                value = None
+            else:
+                value = jt.coerce(meta[fid], to)
+            payload[fid] = value
+            res["changed"].append(name)
+            old, new = jt.plan_value(cur), to
+            if isinstance(old, str) and isinstance(new, str) and ("\n" in old or "\n" in new):
+                self.plan("%s: %s (text)" % (k, name))
+                for line in jt.text_diff(old, new):
+                    print("       " + line)
+            else:
+                self.plan("%s: %s %s -> %s" % (k, name, json.dumps(old, ensure_ascii=False), json.dumps(new, ensure_ascii=False)))
+        body = op.get("comment")
+        if body and jt.same_comment(self.comments(k), body, me):
+            body = None
+        if body:
+            res["changed"].append("comment")
+            self.plan("%s: comment (%d chars) %s" % (k, len(body), jt.short_text(body, 90)))
+        sprint = (op.get("sprint") or "").strip()
+        sid = None
+        if sprint:
+            live = [n for n, s in self._sprints_of(f.get(st["sprintField"])) if s in ("ACTIVE", "FUTURE")]
+            if sprint.lower() == "backlog" and not live or sprint in live:
+                sprint = ""
+            elif sprint.lower() != "backlog":
+                self.f.setdefault("project", k.rsplit("-", 1)[0])
+                sid = int(sprint) if sprint.isdigit() else self.sprint_ids().get(sprint)
+                if not sid:
+                    skip("unknown sprint %r (an empty sprint: give its id)" % sprint)
+                    sprint = ""
+            if sprint:
+                res["changed"].append("sprint")
+                self.plan("%s: sprint %s -> %s" % (k, ", ".join(live) or "(backlog)", sprint))
+        if not res["changed"]:
+            if res["reasons"]:
+                res["result"] = "skipped"
+            else:
+                print("OK   %s: nothing to change" % k)
+            return res
+        if not self.yes:
+            res["result"] = "planned" if not res["reasons"] else "planned, part skipped"
+            return res
+        try:
+            if payload:
+                self.j.call("PUT", "/issue/" + k, {"fields": payload})
+            if body:
+                self.j.call("POST", "/issue/%s/comment" % k, {"body": body})
+            if sprint:
+                if sprint.lower() == "backlog":
+                    self.j.agile("POST", "/backlog/issue", {"issues": [k]})
+                else:
+                    self.j.agile("POST", "/sprint/%d/issue" % sid, {"issues": [k]})
+        except (Exception, SystemExit) as e:  # one broken issue must not hide the rest
+            res["result"] = "failed"
+            res["reasons"].append("write failed: %s" % (e,))
+            print("FAIL %s: write failed: %s" % (k, e))
+            return res
+        after = self._apply_read(op)
+        bad = []
+        for name in res["changed"]:
+            if name == "comment":
+                if not jt.same_comment(self.comments(k), op["comment"], me):
+                    bad.append("comment not found")
+            elif name == "sprint":
+                live = [n for n, s in self._sprints_of(after["fields"].get(after["sprintField"])) if s in ("ACTIVE", "FUTURE")]
+                to = op["sprint"].strip()
+                ok = not live if to.lower() == "backlog" else (to in live or to.isdigit())
+                if not ok:
+                    bad.append("sprint is %s" % (", ".join(live) or "backlog"))
+            elif not jt.same_value(after["fields"].get(st["ids"][name]), op["set"][name]["to"]):
+                bad.append("%s is not the planned value" % name)
+        if after["status"] != st["status"]:
+            bad.append("status changed to %r" % after["status"])
+        if after["assignee"] != st["assignee"]:
+            bad.append("assignee changed to %r" % after["assignee"])
+        if bad:
+            res["result"] = "failed"
+            res["reasons"] += ["check: " + b for b in bad]
+            print("FAIL %s: %s" % (k, "; ".join(bad)))
+        else:
+            res["result"] = "applied" if not res["reasons"] else "applied, part skipped"
+            print("OK   %s: %s written and checked" % (k, ", ".join(res["changed"])))
+        return res
+
+    def cmd_apply(self):
+        path = self.pos[0] if self.pos else die("Give a plan file: apply PLAN.json")
+        try:
+            plan = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            die("cannot read the plan %s: %s" % (path, e))
+        errs = jt.validate_plan(plan)
+        if errs:
+            die("the plan has problems:\n  " + "\n  ".join(errs))
+        me = self.me()
+        states = [self._apply_read(op) for op in plan]
+        others = [(op["key"], st["assignee"]) for op, st in zip(plan, states)
+                  if st["assignee"] and st["assignee"] != me and op.get("forceOwner")]
+        if others:
+            print("OTHER PEOPLE'S ISSUES (forceOwner in the plan):")
+            for k, who in others:
+                print("     %s  assigned to %s" % (k, who))
+        log_path, log = None, None
+        if self.yes:
+            base = work_dir() / ("apply-%s" % datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+            log_path, n = base.with_suffix(".json"), 1
+            while log_path.exists():
+                n += 1
+                log_path = Path("%s-%d.json" % (base, n))
+            log = {"plan": str(Path(path).resolve()), "user": me, "started": datetime.now(timezone.utc).isoformat(), "results": []}
+        results = []
+        for op, st in zip(plan, states):
+            res = self._apply_one(op, st, me)
+            results.append(res)
+            if log is not None:
+                log["results"].append(res)
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = log_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(log, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                os.replace(str(tmp), str(log_path))
+        failed = [r["key"] for r in results if r["result"] == "failed"]
+        skipped = [r["key"] for r in results if r["reasons"] and r["result"] != "failed"]
+        todo = [r["key"] for r in results if r["result"].startswith("planned")]
+        print("-- %d issues: %s%d to change, %d skipped (in part or whole), %d failed" % (
+            len(results), "" if self.yes else "dry run, ", len(todo) if not self.yes else
+            sum(1 for r in results if r["result"].startswith("applied")), len(skipped), len(failed)))
+        if log_path:
+            print("log: %s" % log_path)
+        if not self.yes and todo:
+            print("\n(dry run - add --yes to apply)")
+        if failed:
+            sys.exit(1)
+        if skipped:
+            sys.exit(3)
+
     # -- init --------------------------------------------------------------------------
     def cmd_init(self):
         proj = self.f.get("project") or die("--project is required.")
@@ -961,6 +1384,26 @@ def offline(cmd, flags, pos):
     return False
 
 
+def read_only_for(allow_write=False):
+    """The read-only reason for this run ("" when writes may happen). `allow_write` lifts the
+    config lock only; JIRA_FLOW_READ_ONLY=1 is a hard lock and refuses `allow_write`."""
+    env = os.environ.get("JIRA_FLOW_READ_ONLY", "")
+    if allow_write and env not in ("", "0"):
+        die("JIRA_FLOW_READ_ONLY is set; --allow-write cannot override the environment lock")
+    return jt.read_only_reason(CFG.get("read_only"), env, bool(allow_write))
+
+
+def open_tool(allow_write=False, yes=False, flags=None, client=None):
+    """A ready Tool for scripts, under the same read-only rules as the CLI. Writes still need
+    `yes=True`; without it every write prints its PLAN line and changes nothing."""
+    global READ_ONLY
+    READ_ONLY = read_only_for(allow_write)
+    f = dict(flags or {})
+    if yes:
+        f["yes"] = True
+    return Tool(client or Jira(token()), f, [])
+
+
 def main():
     global READ_ONLY
     argv = sys.argv[1:]
@@ -968,11 +1411,7 @@ def main():
         print(__doc__)
         return
     cmd, (flags, pos) = argv[0], parse(argv[1:])
-    env_read_only = os.environ.get("JIRA_FLOW_READ_ONLY", "")
-    if flags.get("allow-write"):
-        if env_read_only not in ("", "0"):
-            die("JIRA_FLOW_READ_ONLY is set; --allow-write cannot override the environment lock")
-    READ_ONLY = jt.read_only_reason(CFG.get("read_only"), env_read_only, bool(flags.get("allow-write")))
+    READ_ONLY = read_only_for(bool(flags.get("allow-write")))
     if offline(cmd, flags, pos):
         return
     t = Tool(Jira(token()), flags, pos)
