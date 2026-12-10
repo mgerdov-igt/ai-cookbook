@@ -17,6 +17,10 @@ skills:
   - copilot-quota-forecast
   - jira-flow
   - jira-to-pr
+  - jira-review
+  - jira-ac-recheck
+  - jira-size
+  - jira-pi-planning
   - plain-language
   - docs-sync-audit
   - git-commit

@@ -142,7 +142,7 @@ Keep the AC table in the PR body current when review changes something (`pr-desc
 ## Phase 6a: Close-out (background agent)
 
 1. Run `<jira> remotelink <KEY> --url <PR url> --title "PR #<n>: <title>" --resolved`.
-2. **story:** re-check every AC against the merged code and tests: MET, PARTIAL or NOT MET, with evidence.
+2. **story:** re-check every AC against the merged code and tests with `<skills>/jira-flow/references/STORY-VERDICT.md` (MET, PARTIAL or NOT MET, with its evidence rules).
    - All MET: run `<jira> walk <KEY> --event merged`.
    - Otherwise: do not transition; list the gaps.
 3. **defect:**

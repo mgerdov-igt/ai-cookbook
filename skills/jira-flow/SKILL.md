@@ -1,11 +1,15 @@
 ---
 name: jira-flow
-description: Read and update Jira Server/Data Center issues from an agent with a generic, config-driven, stdlib-only CLI (jira.py). Compact issue digests (fields, links, comments, attachments with big logs reduced), status walks along a configured workflow path with required screen fields, field change history from the changelog (custom fields such as AC included) with a Markdown summary for managers, reviewed batch writes (apply PLAN.json: lost-update guard, verify, log), fix version and sprint moves, edited-in-place bot comments, PR remote links, and a pending-replies inbox. Writes are dry runs unless --yes. Use for "read this Jira", "what's in VTA-123", "move it to In Development", "comment on the ticket", "which stories had their AC changed", "what did we change in Jira", "which of my issues got answers".
+description: The Jira CLI (jira.py) for Jira Server/Data Center, and the rules for using it from an agent. Read an issue (digest, show, search, mine, history of field changes), and write with dry runs first (comment, walk the workflow, set fields, fix versions, sprints, reviewed batch apply). Use for one-off Jira reads and writes - "what's in VTA-123", "move it to In Development", "comment on the ticket", "which stories had their AC changed", "what did we change in Jira". Not for whole workflows: one issue to a PR (jira-to-pr), status review (jira-review), AC drift (jira-ac-recheck), sizing (jira-size), PI planning (jira-pi-planning).
+compatibility: Requires Python 3.8+ and a Jira Server/DC personal access token; the repo's .jira-flow.json.
+metadata:
+  suite: ai-sdlc
+  sdlc-stage: jira
 ---
 
 # jira-flow
 
-One script, `jira.py` (Python 3.8+, standard library only), plus `jira_text.py` (pure helpers). Everything project-specific lives in the repo's `.jira-flow.json`.
+One script, `jira.py` (Python 3.8+, standard library only), plus `jira_text.py` (pure helpers). Everything project-specific lives in the repo's `.jira-flow.json`. Judging a story against the code (for every Jira skill): [STORY-VERDICT](references/STORY-VERDICT.md).
 
 **Script location:** `<repo>/tools/jira/jira.py` if the repo carries a synced copy, else `scripts/jira.py` next to this SKILL.md (the folder this skill was loaded from). Run it from the repo root, so it finds `.jira-flow.json` and the token file. `python3 jira.py` with no arguments prints the full usage.
 
