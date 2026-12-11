@@ -1,0 +1,55 @@
+name: Skills CI
+
+# Runs every skill self-test and the docs/suite check, on Linux and on Windows (Git Bash).
+# All tests use throw-away local repos and stubs: no network, no tokens.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Git identity for test repos
+        shell: bash
+        run: |
+          git config --global user.name "skills-ci"
+          git config --global user.email "skills-ci@example.invalid"
+          git config --global init.defaultBranch main
+      - name: Docs links, skill names and suite metadata
+        shell: pwsh
+        run: ./skills/docs-sync-audit/scripts/Test-DocsLinks.ps1 -CheckSkills -CheckSuite
+      - name: Suite check self-test
+        shell: pwsh
+        run: ./skills/docs-sync-audit/scripts/Test-SuiteCheck.ps1
+      - name: sync.sh guard
+        shell: bash
+        run: bash skills/github-pr-flow/test_sync.sh
+      - name: PR preflight
+        shell: bash
+        run: bash skills/github-pr-flow/scripts/test-pr-preflight.sh
+      - name: pr-sync-branch
+        shell: bash
+        run: bash skills/github-pr-flow/scripts/test-pr-sync-branch.sh
+      - name: jira-flow
+        shell: bash
+        working-directory: skills/jira-flow/scripts
+        run: python -m unittest test_jira_cli test_jira_text
+      - name: pre-push scanner
+        shell: bash
+        working-directory: skills/pre-push/scripts
+        run: python -m unittest test_prepush_scan
