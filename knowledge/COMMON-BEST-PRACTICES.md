@@ -30,6 +30,8 @@ Why this helps:
 - The tool has less old chat to shorten or drop.
 - Replies stay useful on long tasks.
 - You repeat yourself less and spend fewer tokens.
+- Each turn sends the whole chat again, so a long chat costs more on every
+  turn. See [Session management](./SESSION-MANAGEMENT.md#why-long-chats-cost-more).
 
 ## Prompt pattern that works
 
