@@ -1105,14 +1105,34 @@ class Tool:
     @staticmethod
     def _sprints_of(values):
         """[(name, state)] from the Sprint field (Jira Server strings or objects)."""
+        return [(n, s) for n, s, _ in Tool._sprints_with_ids(values)]
+
+    @staticmethod
+    def _sprints_with_ids(values):
+        """[(name, state, id or None)] from the Sprint field (Jira Server strings or objects)."""
         out = []
         for v in values or []:
             if isinstance(v, dict):
-                out.append((v.get("name", ""), (v.get("state") or "").upper()))
+                sid = v.get("id")
+                out.append((v.get("name", ""), (v.get("state") or "").upper(),
+                            int(sid) if str(sid or "").isdigit() else None))
                 continue
             name, state = re.search(r"name=([^,\]]+)", str(v)), re.search(r"state=([^,\]]+)", str(v))
-            out.append((name.group(1).strip() if name else "", state.group(1).strip().upper() if state else ""))
+            sid = re.search(r"\bid=(\d+)", str(v))
+            out.append((name.group(1).strip() if name else "", state.group(1).strip().upper() if state else "",
+                        int(sid.group(1)) if sid else None))
         return out
+
+    @staticmethod
+    def _in_live_sprint(values, target):
+        """Whether the Sprint field puts the issue in an active or future sprint named [target],
+        or with id [target] when it is all digits."""
+        for name, state, sid in Tool._sprints_with_ids(values):
+            if state not in ("ACTIVE", "FUTURE"):
+                continue
+            if name == target or (target.isdigit() and sid == int(target)):
+                return True
+        return False
 
     def _apply_read(self, op):
         ids = {n: (self.field_id(n) or "") for n in op.get("set", {})}
@@ -1144,13 +1164,22 @@ class Tool:
             res["result"] = "skipped"
             return res
         payload, meta = {}, None
+        targets = {}  # field name -> the value written, where it differs from the plan's
         for name, ch in (op.get("set") or {}).items():
             fid = st["ids"].get(name)
             if not fid:
                 skip("unknown field %r" % name)
                 continue
             cur = f.get(fid)
-            if jt.same_value(cur, ch["to"]):
+            to = ch["to"]
+            if fid == "fixVersions":
+                # Compare and write the canonical names Jira holds ("PI 4" for
+                # "Product Increment 4"), so a rerun sees it already applied and
+                # the check after the write compares what was submitted.
+                names = to if isinstance(to, list) else [to] if to else []
+                to = [self.resolve_version(k, n) for n in names]
+                targets[name] = to
+            if jt.same_value(cur, to):
                 continue
             if not jt.same_value(cur, ch["from"]):
                 skip("%s changed in Jira since the plan was made; re-read it and rebuild the plan" % name)
@@ -1159,10 +1188,8 @@ class Tool:
             if fid not in meta:
                 skip(self.NOT_ON_SCREEN.split(": ", 1)[1] % (name,))
                 continue
-            to = ch["to"]
             if fid == "fixVersions":
-                names = to if isinstance(to, list) else [to] if to else []
-                value = [{"name": self.resolve_version(k, n)} for n in names]
+                value = [{"name": n} for n in to]
             elif to is None:
                 value = None
             else:
@@ -1186,7 +1213,7 @@ class Tool:
         sid = None
         if sprint:
             live = [n for n, s in self._sprints_of(f.get(st["sprintField"])) if s in ("ACTIVE", "FUTURE")]
-            if sprint.lower() == "backlog" and not live or sprint in live:
+            if sprint.lower() == "backlog" and not live or self._in_live_sprint(f.get(st["sprintField"]), sprint):
                 sprint = ""
             elif sprint.lower() != "backlog":
                 self.f.setdefault("project", k.rsplit("-", 1)[0])
@@ -1228,12 +1255,14 @@ class Tool:
                 if not jt.same_comment(self.comments(k), op["comment"], me):
                     bad.append("comment not found")
             elif name == "sprint":
-                live = [n for n, s in self._sprints_of(after["fields"].get(after["sprintField"])) if s in ("ACTIVE", "FUTURE")]
+                field = after["fields"].get(after["sprintField"])
+                live = [n for n, s in self._sprints_of(field) if s in ("ACTIVE", "FUTURE")]
                 to = op["sprint"].strip()
-                ok = not live if to.lower() == "backlog" else (to in live or to.isdigit())
+                # A numeric target is a sprint id: it must be one the issue is in now.
+                ok = not live if to.lower() == "backlog" else self._in_live_sprint(field, to)
                 if not ok:
                     bad.append("sprint is %s" % (", ".join(live) or "backlog"))
-            elif not jt.same_value(after["fields"].get(st["ids"][name]), op["set"][name]["to"]):
+            elif not jt.same_value(after["fields"].get(st["ids"][name]), targets.get(name, op["set"][name]["to"])):
                 bad.append("%s is not the planned value" % name)
         if after["status"] != st["status"]:
             bad.append("status changed to %r" % after["status"])
@@ -1274,7 +1303,11 @@ class Tool:
                 log_path = Path("%s-%d.json" % (base, n))
             log = {"plan": str(Path(path).resolve()), "user": me, "started": datetime.now(timezone.utc).isoformat(), "results": []}
         results = []
-        for op, st in zip(plan, states):
+        for i, op in enumerate(plan):
+            # Each issue is read again just before its own check and write: the
+            # batch snapshot above can be minutes old by the time a later issue
+            # comes up, and an edit made since must fail its "from" check.
+            st = states[i] if i == 0 else self._apply_read(op)
             res = self._apply_one(op, st, me)
             results.append(res)
             if log is not None:
